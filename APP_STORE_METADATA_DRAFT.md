@@ -29,7 +29,7 @@ Your ledger is stored on your device. Scoops does not connect to financial accou
 
 Scoops is a manual record-keeping and arithmetic tool. It does not provide financial, tax, investment, or legal advice, or recommend financial decisions.
 
-**Keywords:** budget,expenses,spending,paycheck,cash,balance,ledger,tracker
+**Keywords:** expense,spending,ledger,balance,payday,income,manual,accounting,transactions,calculator,pay period
 
 ## App Review notes draft
 

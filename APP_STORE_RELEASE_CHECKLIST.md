@@ -16,6 +16,7 @@
 
 ## Still needed before submission
 
+- [ ] Resolve the Guideline 2.1 information request: complete physical-device QA, attach a latest-iOS walkthrough recording, and add the requested review details to Notes.
 - [ ] Ask Apple Developer Support whether Apple’s financial-app rule applies to this offline personal ledger. App Review Guideline 3.2.1(viii) mentions money-management apps.
 - [x] Purchase Apple Developer Program membership and validate the developer account (reported by user).
 - [x] Set the Bundle ID to the user-provided `com.mcf.scoops`.
