@@ -28,7 +28,7 @@ Review pay periods, category totals, and past entries. Make a dated balance adju
 
 ### Your ledger, your numbers
 
-Scoops uses the entries you choose to record. It doesn’t connect to banks, import transactions, or give financial advice. Your ledger is stored on your device. You can export a JSON backup and choose where to save or share it.
+Scoops uses the entries you choose to record. It doesn’t connect to banks, import bank transactions, or give financial advice. Your ledger is stored on your device. You can export a JSON backup and choose where to save or share it.
 
 Optional app lock uses Face ID, Touch ID, or your device passcode.
 

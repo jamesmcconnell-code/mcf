@@ -1,6 +1,6 @@
 # Scoops Cash Flow Privacy Policy
 
-**Effective date:** November 8, 2026  
+**Effective date:** November 28, 2026  
 **Public URL:** https://main--scoops--jamesmcconnell-code.aem.live/#privacy-policy
 
 **Support URL:** https://main--scoops--jamesmcconnell-code.aem.live/#support
@@ -13,7 +13,9 @@ Scoops Cash Flow stores the information you enter—opening cash, income, scoops
 
 ## Sharing and device backups
 
-If you choose **Export ledger backup**, Scoops Cash Flow creates a JSON copy and opens Apple’s system sharing interface. The location or service you choose may store or transmit that copy according to its own terms and privacy practices. Scoops Cash Flow does not receive a copy back from that destination.
+If you choose **Export ledger backup**, Scoops Cash Flow creates a JSON copy and opens Apple’s system sharing interface. The location or service you choose may store or transmit that copy according to its own terms and privacy practices. Scoops Cash Flow does not receive a copy back from that destination unless you choose to import it.
+
+If you choose **Import ledger backup**, Scoops Cash Flow reads only the file you select and replaces the ledger on your device with its contents. The file is not sent anywhere.
 
 iOS device backups may include app data according to your device backup settings and Apple’s backup behavior.
 
@@ -25,7 +27,7 @@ Optional app lock uses Apple’s LocalAuthentication system. Scoops Cash Flow do
 
 ## Retention and deletion
 
-Your ledger stays in the app until you delete it. Use **Settings → Delete all local data** to erase the ledger from the app, or delete Scoops from your device. This does not delete backups or copies you exported to another location; remove those separately.
+Your ledger stays in the app until you delete it. If a saved ledger can’t be read and you start over or import a backup, the app keeps the unreadable file on your device so you can share it. Use **Settings → Delete all local data** to erase the ledger and any unreadable copies from the app, or delete Scoops from your device. This does not delete backups or copies you exported to another location; remove those separately.
 
 ## Contact
 

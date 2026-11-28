@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UniformTypeIdentifiers
 
 struct RootView: View {
     @EnvironmentObject private var ledger: LedgerStore
@@ -12,30 +13,38 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            TabView {
-                NavigationStack {
-                    OverviewView(showExpense: $showExpense, showIncome: $showIncome, showPeriod: $showPeriod)
+            if ledger.loadState == .loaded {
+                TabView {
+                    NavigationStack {
+                        OverviewView(showExpense: $showExpense, showIncome: $showIncome, showPeriod: $showPeriod)
+                    }
+                    .tabItem { Label("Overview", systemImage: "square.grid.2x2.fill") }
+                    NavigationStack { TransactionsView() }
+                        .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
+                    NavigationStack { SpendingView() }
+                        .tabItem { Label("Scoops", systemImage: "chart.pie.fill") }
+                    NavigationStack { PeriodsView() }
+                        .tabItem { Label("Periods", systemImage: "calendar") }
+                    NavigationStack { SettingsView() }
+                        .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 }
-                .tabItem { Label("Overview", systemImage: "square.grid.2x2.fill") }
-                NavigationStack { TransactionsView() }
-                    .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
-                NavigationStack { SpendingView() }
-                    .tabItem { Label("Scoops", systemImage: "chart.pie.fill") }
-                NavigationStack { PeriodsView() }
-                    .tabItem { Label("Periods", systemImage: "calendar") }
-                NavigationStack { SettingsView() }
-                    .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+            } else {
+                LedgerRecoveryView()
             }
             if appLock.isEnabled && (!appLock.isUnlocked || scenePhase != .active) {
                 AppLockScreen().zIndex(1)
             }
         }
         .environmentObject(appLock)
-        .onAppear { showSetup = !ledger.data.hasCompletedSetup }
-        .onChange(of: ledger.data.hasCompletedSetup) { _, isComplete in
-            if !isComplete { showSetup = true }
+        .onAppear { showSetup = ledger.needsSetup }
+        .onChange(of: ledger.needsSetup) { _, needsSetup in
+            if needsSetup { showSetup = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            ledger.reloadIfNeeded()
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { ledger.reloadIfNeeded() }
             if phase == .background {
                 appLock.lockForBackground()
             } else if phase == .active && appLock.isEnabled && !appLock.isUnlocked {
@@ -46,6 +55,50 @@ struct RootView: View {
         .sheet(isPresented: $showExpense) { TransactionFormView(kind: .expense) }
         .sheet(isPresented: $showIncome) { TransactionFormView(kind: .income) }
         .sheet(isPresented: $showPeriod) { NewPeriodView() }
+    }
+}
+
+/// Shown instead of the app when a saved ledger exists but can't be loaded.
+struct LedgerRecoveryView: View {
+    @EnvironmentObject private var ledger: LedgerStore
+    @State private var showImporter = false
+    @State private var confirmStartOver = false
+    @State private var errorMessage: String?
+    private var isDamaged: Bool { ledger.loadState == .damaged }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(isDamaged ? "Your saved ledger appears to be damaged, so Scoops can’t open it. The file hasn’t been changed." : "Scoops can’t access your saved ledger right now. Your data hasn’t been changed. Unlock your device and try again.")
+                    Button { ledger.reloadIfNeeded() } label: { Label("Try again", systemImage: "arrow.clockwise") }
+                    if isDamaged {
+                        ShareLink(item: ledger.fileURL) { Label("Share damaged ledger file", systemImage: "square.and.arrow.up") }
+                    }
+                }
+                Section {
+                    Button { showImporter = true } label: { Label("Import ledger backup", systemImage: "square.and.arrow.down") }
+                    Button("Start over", systemImage: "trash", role: .destructive) { confirmStartOver = true }
+                } header: { Text("Other options") } footer: {
+                    Text("Both options replace the ledger in the app. The unreadable file is kept, and you can share it later from Settings.")
+                }
+            }
+            .navigationTitle("Ledger unavailable")
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                do { try ledger.restore(LedgerBackup(contentsOf: result.get())) }
+                catch { errorMessage = error.localizedDescription }
+            }
+            .alert("Start over?", isPresented: $confirmStartOver) {
+                Button("Start over", role: .destructive) {
+                    do { try ledger.startOver() }
+                    catch { errorMessage = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("You’ll set up Scoops with an empty ledger. The unreadable file is kept on this device.") }
+            .alert("Something went wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(errorMessage ?? "") }
+        }
     }
 }
 
@@ -155,6 +208,10 @@ struct TransactionsView: View {
                         .swipeActions { Button(role: .destructive) { ledger.delete(transaction) } label: { Label("Delete", systemImage: "trash") } }
                 }
             }
+        }
+        .onChange(of: ledger.data.categories) { _, categories in
+            // Importing or deleting can remove the selected category, which would hide every transaction.
+            if let categoryID, !categories.contains(where: { $0.id == categoryID }) { self.categoryID = nil }
         }
         .searchable(text: $search, prompt: "Search activity")
         .navigationTitle("Activity")
@@ -290,6 +347,9 @@ struct SettingsView: View {
     @State private var exportError = false
     @State private var confirmDeleteAll = false
     @State private var showLockError = false
+    @State private var showImporter = false
+    @State private var pendingImport: LedgerBackup?
+    @State private var importResult: ImportResult?
     var body: some View {
         List {
             Section("Preferences") {
@@ -315,7 +375,11 @@ struct SettingsView: View {
             }
             Section("Your data") {
                 Button { do { exportURL = try ledger.exportURL() } catch { exportError = true } } label: { Label("Export ledger backup", systemImage: "square.and.arrow.up") }
-                Text("Your financial data stays on this device. Export creates a JSON backup you can save or share.").font(.caption).foregroundStyle(.secondary)
+                Button { showImporter = true } label: { Label("Import ledger backup", systemImage: "square.and.arrow.down") }
+                if !ledger.setAsideURLs.isEmpty {
+                    ShareLink(items: ledger.setAsideURLs) { Label("Share unreadable ledger copy", systemImage: "doc.badge.ellipsis") }
+                }
+                Text("Your financial data stays on this device. Export creates a JSON backup you can save or share. Import replaces the ledger in this app with a backup you exported.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Privacy") {
                 NavigationLink { PrivacyPolicyView() } label: { Label("Privacy policy", systemImage: "hand.raised.fill") }
@@ -331,6 +395,22 @@ struct SettingsView: View {
             .sheet(isPresented: $showBalanceAdjustment) { TransactionFormView(kind: .balanceAdjustment) }
             .sheet(item: Binding(get: { exportURL.map(ExportFile.init) }, set: { exportURL = $0?.url })) { file in ShareLink(item: file.url) { Label("Share backup", systemImage: "square.and.arrow.up") }.presentationDetents([.medium]) }
             .alert("Couldn’t export backup", isPresented: $exportError) { Button("OK", role: .cancel) {} } message: { Text("Please try again.") }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                do { pendingImport = try LedgerBackup(contentsOf: result.get()) }
+                catch { importResult = .failure(error) }
+            }
+            .alert("Replace current ledger?", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }), presenting: pendingImport) { backup in
+                Button("Replace ledger", role: .destructive) {
+                    do { try ledger.restore(backup); importResult = .success }
+                    catch { importResult = .failure(error) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { backup in
+                Text("Transactions: \(backup.data.transactions.count)\nPay periods: \(backup.data.periods.count)\nCategories: \(backup.data.categories.count)\n\nImporting this backup permanently replaces everything currently in the app. Export your current ledger first if you want to keep a copy.")
+            }
+            .alert(importResult?.title ?? "", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } }), presenting: importResult) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0.message) }
             .alert("App lock unavailable", isPresented: $showLockError) { Button("OK", role: .cancel) {} } message: { Text(appLock.errorMessage ?? "Authentication could not be completed.") }
             .confirmationDialog("Delete all local data?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("Delete all data", role: .destructive) { ledger.resetAllData() }
@@ -346,10 +426,10 @@ struct PrivacyPolicyView: View {
                 Text("Scoops Cash Flow stores the opening balance, income, scoops (expenses), categories, and pay period history in the app’s local data directory. The app has no bank connection, account sign-in, advertising, analytics, or financial data service.")
             }
             Section("Data sharing and backups") {
-                Text("The app does not send your ledger to the developer or a third-party server. iOS device backups may include this app’s local data according to your device backup settings. If you choose Export ledger backup, iOS opens the system sharing interface so you can save or share a JSON copy. The destination you choose may store or transmit that copy under its own privacy practices.")
+                Text("The app does not send your ledger to the developer or a third-party server. iOS device backups may include this app’s local data according to your device backup settings. If you choose Export ledger backup, iOS opens the system sharing interface so you can save or share a JSON copy. The destination you choose may store or transmit that copy under its own privacy practices. If you choose Import ledger backup, the app reads only the file you select and replaces the ledger on this device with its contents.")
             }
             Section("Retention and deletion") {
-                Text("Your ledger remains in the app until you delete it. Use Settings → Delete all local data to erase the ledger from this app, or delete the app from your device. Exported copies are managed separately by the location where you saved or shared them.")
+                Text("Your ledger remains in the app until you delete it. If a saved ledger can’t be read and you start over or import a backup, the app keeps the unreadable file on your device so you can share it. Use Settings → Delete all local data to erase the ledger and any unreadable copies from this app, or delete the app from your device. Exported copies are managed separately by the location where you saved or shared them.")
             }
             Section("Security") {
                 Text("The ledger file uses iOS Complete Data Protection. iOS stores it encrypted and makes it inaccessible to the app while the device is locked. An exported backup is outside the app’s protection, so choose a destination you trust.")
@@ -362,6 +442,22 @@ struct PrivacyPolicyView: View {
             }
         }
         .navigationTitle("Privacy policy")
+    }
+}
+
+private enum ImportResult {
+    case success, failure(Error)
+    var title: String {
+        switch self {
+        case .success: "Backup imported"
+        case .failure: "Couldn’t import backup"
+        }
+    }
+    var message: String {
+        switch self {
+        case .success: "Your ledger now matches the backup."
+        case .failure(let error): error.localizedDescription
+        }
     }
 }
 

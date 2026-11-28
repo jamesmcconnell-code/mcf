@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SetupView: View {
     @EnvironmentObject private var ledger: LedgerStore
     @Environment(\.dismiss) private var dismiss
     @State private var opening = "0.00"
+    @State private var showImporter = false
     @State private var currency = ["USD", "CAD", "GBP", "EUR", "AUD", "NZD", "CHF"].contains(Locale.current.currency?.identifier ?? "USD") ? (Locale.current.currency?.identifier ?? "USD") : "USD"
     @State private var error: String?
     private let currencies = ["USD", "CAD", "GBP", "EUR", "AUD", "NZD", "CHF"]
@@ -15,12 +17,22 @@ struct SetupView: View {
                     HStack { Text("Opening cash"); Spacer(); TextField("0.00", text: $opening).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                     Picker("Currency", selection: $currency) { ForEach(currencies, id: \.self) { Text($0).tag($0) } }
         } header: { Text("Your starting point") }
+                Section {
+                    Button { error = nil; showImporter = true } label: { Label("Import ledger backup", systemImage: "square.and.arrow.down") }
+                } header: { Text("Already use Scoops?") } footer: { Text("Restore a JSON backup you previously exported from Scoops.") }
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
         .navigationTitle("Set up Scoops")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Get started") { save() }.fontWeight(.semibold) } }
             .interactiveDismissDisabled()
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { importBackup($0) }
         }
+    }
+    private func importBackup(_ result: Result<URL, Error>) {
+        do {
+            try ledger.restore(LedgerBackup(contentsOf: result.get()))
+            dismiss()
+        } catch { self.error = error.localizedDescription }
     }
     private func save() {
         guard let cents = Money.cents(from: opening) else { error = "Enter a valid opening balance."; return }

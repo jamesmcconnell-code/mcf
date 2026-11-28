@@ -22,7 +22,7 @@ With Scoops, you can:
 - Record a dated balance adjustment
 - View the running balance and pay-period totals based on your entries
 - Review past pay periods and spending by category
-- Export a JSON ledger backup
+- Export a JSON ledger backup and import it again later
 - Optionally lock the app with Face ID, Touch ID, or your device passcode
 
 Your ledger is stored on your device. Scoops does not connect to financial accounts or send your ledger to the developer or a third-party server. If you export a backup, you choose where it is saved or shared.
@@ -41,7 +41,7 @@ To review the main flow:
 2. On Overview, start a pay period and enter a paycheck.
 3. Tap **Add a scoop**, choose a category, and save an amount.
 4. Open **Periods** to review the period, or **Scoops** to review category spending.
-5. In **Settings**, review the privacy information, export a backup, or enable the optional app lock.
+5. In **Settings**, review the privacy information, export or import a backup, or enable the optional app lock.
 
 The app lock uses Apple LocalAuthentication. If testing in Simulator, Face ID/passcode behavior may depend on the simulator’s authentication setup. The core ledger flow does not require app lock.
 

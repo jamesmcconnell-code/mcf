@@ -26,7 +26,7 @@
 - [x] Add the provided public privacy-policy and support URLs to the draft metadata and in-app privacy screen.
 - [ ] Confirm both public pages load and contain the current policy/contact details; enter their URLs in App Store Connect.
 - [ ] Test Face ID/passcode lock behavior on a real iPhone and in a simulator.
-- [ ] Test the complete ledger flows on supported iOS versions and devices, including persistence, adjustments, period boundaries, edit/delete, negative balances, and backup export.
+- [ ] Test the complete ledger flows on supported iOS versions and devices, including persistence, adjustments, period boundaries, edit/delete, negative balances, and backup export and import.
 - [ ] Run TestFlight with external testers and fix the issues they find.
 - [ ] Complete App Store Connect privacy, age-rating, encryption/export-compliance, availability, pricing, screenshot, and metadata fields.
 - [ ] Submit a release build to App Review and explain the app’s offline, manual record-keeping behavior in the review notes.
