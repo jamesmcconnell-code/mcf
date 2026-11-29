@@ -132,6 +132,7 @@ struct OverviewView: View {
                     }
                     MetricCard(title: "Net remaining", amount: ledger.currentNetCents, currency: ledger.data.currencyCode, icon: "equal.circle.fill", tint: .primary)
                 }
+                BucketsCard()
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Quick actions").font(.title3.bold())
                     HStack(spacing: 10) {
@@ -204,8 +205,8 @@ struct TransactionsView: View {
             if filtered.isEmpty { ContentUnavailableView(search.isEmpty ? "No transactions" : "No matches", systemImage: "magnifyingglass", description: Text("Try another search or add a transaction.")) }
             else {
                 ForEach(filtered) { transaction in
-                    TransactionRow(transaction: transaction).contentShape(Rectangle()).onTapGesture { selectedTransaction = transaction }
-                        .swipeActions { Button(role: .destructive) { ledger.delete(transaction) } label: { Label("Delete", systemImage: "trash") } }
+                    TransactionRow(transaction: transaction).contentShape(Rectangle()).onTapGesture { if transaction.isSettlement != true { selectedTransaction = transaction } }
+                        .swipeActions { if ledger.canDelete(transaction) { Button(role: .destructive) { ledger.delete(transaction) } label: { Label("Delete", systemImage: "trash") } } }
                 }
             }
         }
@@ -218,18 +219,30 @@ struct TransactionsView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Menu { Button("Expense", systemImage: "minus") { showingExpense = true }; Button("Income", systemImage: "plus") { showingIncome = true } } label: { Image(systemName: "plus.circle.fill") } } }
         .sheet(isPresented: $showingExpense) { TransactionFormView(kind: .expense) }
         .sheet(isPresented: $showingIncome) { TransactionFormView(kind: .income) }
-        .sheet(item: $selectedTransaction) { transaction in TransactionFormView(kind: transaction.kind, existing: transaction) }
+        .sheet(item: $selectedTransaction) { transaction in
+            if transaction.kind == .bucketTransfer, let bucketID = transaction.bucketID { BucketFundingForm(bucketID: bucketID, mode: .edit(transaction)) }
+            else { TransactionFormView(kind: transaction.kind, existing: transaction) }
+        }
     }
 }
 
 struct TransactionRow: View {
     @EnvironmentObject private var ledger: LedgerStore
     let transaction: CashTransaction
+    var showsBucket = true
     private var isExpense: Bool { transaction.kind == .expense }
+    private var subtitle: String {
+        if transaction.kind == .bucketTransfer { return transaction.isSettlement == true ? "Bucket finished" : transaction.amountCents < 0 ? "Moved to bucket" : "Returned from bucket" }
+        guard isExpense else { return transaction.kind.title }
+        let category = ledger.categoryName(transaction.categoryID)
+        if showsBucket, let bucket = ledger.bucket(transaction.bucketID) { return "\(category) · \(bucket.name)" }
+        return category
+    }
     private var displayedAmount: Int64 { transaction.kind.balanceEffect(for: transaction.amountCents) }
     private var icon: String {
         if isExpense { return ledger.data.categories.first(where: { $0.id == transaction.categoryID })?.icon ?? "circle" }
         if transaction.kind == .paycheck { return "briefcase.fill" }
+        if transaction.kind == .bucketTransfer { return ledger.bucket(transaction.bucketID)?.icon ?? "tray.full.fill" }
         if transaction.kind == .balanceAdjustment { return "arrow.left.arrow.right.circle.fill" }
         return "plus.circle.fill"
     }
@@ -238,7 +251,7 @@ struct TransactionRow: View {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(isExpense ? Color(hex: 0xD49B4A) : Color(hex: 0x14203D)).frame(width: 40, height: 40).background((isExpense ? Color(hex: 0xD49B4A) : Color(hex: 0x14203D)).opacity(0.1), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(transaction.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(isExpense ? ledger.categoryName(transaction.categoryID) : transaction.kind.title).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
@@ -252,16 +265,30 @@ struct TransactionRow: View {
 struct SpendingView: View {
     @EnvironmentObject private var ledger: LedgerStore
     @State private var useAllHistory = false
-    private var expenses: [CashTransaction] { ledger.data.transactions.filter { $0.kind == .expense && (useAllHistory || $0.periodID == ledger.activePeriod?.id) } }
+    @State private var scope = SpendingScope.everyday
+    private var expenses: [CashTransaction] { ledger.expenses(scope: scope, allHistory: useAllHistory) }
     private var rows: [CategorySpend] {
         ledger.data.categories.compactMap { category in let amount = expenses.filter { $0.categoryID == category.id }.reduce(Int64(0)) { $0 + $1.amountCents }; return amount > 0 ? CategorySpend(category: category, amountCents: amount) : nil }.sorted { $0.amountCents > $1.amountCents }
     }
     private var total: Int64 { rows.reduce(0) { $0 + $1.amountCents } }
+    private var heading: String {
+        let range = useAllHistory ? "all history" : "this period"
+        switch scope {
+        case .everyday: return useAllHistory ? "All everyday scoops" : "Everyday scoops this period"
+        case .buckets: return "Bucket scoops, \(range)"
+        case .all: return "Everyday and bucket scoops, \(range)"
+        }
+    }
+    private func subtotal(_ scope: SpendingScope) -> String {
+        Money.string(ledger.expenses(scope: scope, allHistory: useAllHistory).reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode)
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Picker("Range", selection: $useAllHistory) { Text("This period").tag(false); Text("All history").tag(true) }.pickerStyle(.segmented)
-                VStack(alignment: .leading, spacing: 5) { Text(useAllHistory ? "All scoops" : "Scoops this period").font(.subheadline).foregroundStyle(.secondary); Text(Money.string(total, currency: ledger.data.currencyCode)).font(.largeTitle.bold()).monospacedDigit() }
+                if !ledger.data.buckets.isEmpty { Picker("Include", selection: $scope) { ForEach(SpendingScope.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented) }
+                VStack(alignment: .leading, spacing: 5) { Text(heading).font(.subheadline).foregroundStyle(.secondary); Text(Money.string(total, currency: ledger.data.currencyCode)).font(.largeTitle.bold()).monospacedDigit()
+                    if scope == .all { Text("Everyday \(subtotal(.everyday))  ·  Buckets \(subtotal(.buckets))").font(.caption).foregroundStyle(.secondary) } }
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 20))
                 if rows.isEmpty { EmptyState(icon: "chart.pie", title: "Nothing to analyze yet", message: "Your scoops will appear here by category.") }
                 else {
@@ -269,7 +296,7 @@ struct SpendingView: View {
                         .frame(height: 220).padding(10).background(.background, in: RoundedRectangle(cornerRadius: 20))
                     VStack(spacing: 0) {
                         ForEach(rows) { row in
-                            NavigationLink { CategoryTransactionsView(category: row.category, useAllHistory: useAllHistory) } label: {
+                            NavigationLink { CategoryTransactionsView(category: row.category, scope: scope, useAllHistory: useAllHistory) } label: {
                                 HStack(spacing: 12) { Image(systemName: row.category.icon).foregroundStyle(Color(hex: 0x14203D)).frame(width: 34); Text(row.category.name).font(.subheadline.weight(.medium)); Spacer(); VStack(alignment: .trailing, spacing: 3) { Text(Money.string(row.amountCents, currency: ledger.data.currencyCode)).font(.subheadline.weight(.semibold)); Text(total > 0 ? "\(Int((Double(row.amountCents) / Double(total) * 100).rounded()))%" : "0%").font(.caption).foregroundStyle(.secondary) } }
                                     .padding(14).contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -279,14 +306,17 @@ struct SpendingView: View {
                 }
             }.padding(18)
         }.background(Color(hex: 0xFFFAEF)).navigationTitle("Scoops")
+            // The filter is hidden without buckets, so it can't be left on a bucket view.
+            .onChange(of: ledger.data.buckets.isEmpty) { _, isEmpty in if isEmpty { scope = .everyday } }
     }
 }
 
 struct CategoryTransactionsView: View {
     @EnvironmentObject private var ledger: LedgerStore
     let category: ExpenseCategory
+    let scope: SpendingScope
     let useAllHistory: Bool
-    private var transactions: [CashTransaction] { ledger.data.transactions.filter { $0.kind == .expense && $0.categoryID == category.id && (useAllHistory || $0.periodID == ledger.activePeriod?.id) }.sorted { $0.date > $1.date } }
+    private var transactions: [CashTransaction] { ledger.expenses(scope: scope, allHistory: useAllHistory).filter { $0.categoryID == category.id }.sorted { $0.date > $1.date } }
     var body: some View { List(transactions) { TransactionRow(transaction: $0) }.navigationTitle(category.name) }
 }
 
@@ -325,6 +355,8 @@ struct PeriodDetailView: View {
                 LabeledContent("Paycheck", value: Money.string(income.filter { $0.kind == .paycheck }.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
                 LabeledContent("Additional income", value: Money.string(income.filter { $0.kind == .income }.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
                 LabeledContent("Scoops out", value: Money.string(expenses.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
+                let bucketTransfers = transactions.filter { $0.kind == .bucketTransfer }
+                if !bucketTransfers.isEmpty { LabeledContent("Net bucket transfers", value: Money.string(bucketTransfers.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode)) }
                 LabeledContent("Ending available cash", value: Money.string(ledger.periodEndingCash(period), currency: ledger.data.currencyCode))
             }
             Section("Scoops by category") {
@@ -341,6 +373,8 @@ struct PeriodDetailView: View {
 struct SettingsView: View {
     @EnvironmentObject private var ledger: LedgerStore
     @EnvironmentObject private var appLock: AppLockManager
+    @EnvironmentObject private var purchases: PurchaseManager
+    @State private var showPaywall = false
     @State private var showCategories = false
     @State private var showBalanceAdjustment = false
     @State private var exportURL: URL?
@@ -357,6 +391,13 @@ struct SettingsView: View {
                 LabeledContent("Original opening cash", value: Money.string(ledger.data.openingBalanceCents, currency: ledger.data.currencyCode))
                 Button { showBalanceAdjustment = true } label: { Label("Record balance adjustment", systemImage: "arrow.left.arrow.right") }
                 Button { showCategories = true } label: { Label("Scoop categories", systemImage: "tag") }
+            }
+            Section("Buckets") {
+                if purchases.isUnlocked { Label("Unlimited Buckets unlocked", systemImage: "checkmark.seal.fill") }
+                else {
+                    Button { showPaywall = true } label: { Label("Unlock Unlimited Buckets", systemImage: "tray.full") }
+                    Button { Task { await purchases.restore() } } label: { Label("Restore Purchases", systemImage: "arrow.clockwise") }.disabled(purchases.isWorking)
+                }
             }
             Section("Security") {
                 Toggle("Require Face ID, Touch ID, or passcode", isOn: Binding(
@@ -392,6 +433,8 @@ struct SettingsView: View {
             }
         }.navigationTitle("Settings")
             .sheet(isPresented: $showCategories) { CategoryManagerView() }
+            .sheet(isPresented: $showPaywall) { BucketsPaywallView() }
+            .alert("Purchases", isPresented: Binding(get: { !showPaywall && purchases.message != nil }, set: { if !$0 { purchases.message = nil } })) { Button("OK", role: .cancel) {} } message: { Text(purchases.message ?? "") }
             .sheet(isPresented: $showBalanceAdjustment) { TransactionFormView(kind: .balanceAdjustment) }
             .sheet(item: Binding(get: { exportURL.map(ExportFile.init) }, set: { exportURL = $0?.url })) { file in ShareLink(item: file.url) { Label("Share backup", systemImage: "square.and.arrow.up") }.presentationDetents([.medium]) }
             .alert("Couldn’t export backup", isPresented: $exportError) { Button("OK", role: .cancel) {} } message: { Text("Please try again.") }
@@ -406,7 +449,7 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { backup in
-                Text("Transactions: \(backup.data.transactions.count)\nPay periods: \(backup.data.periods.count)\nCategories: \(backup.data.categories.count)\n\nImporting this backup permanently replaces everything currently in the app. Export your current ledger first if you want to keep a copy.")
+                Text("Transactions: \(backup.data.transactions.count)\nPay periods: \(backup.data.periods.count)\nCategories: \(backup.data.categories.count)\nBuckets: \(backup.data.buckets.count)\n\nImporting this backup permanently replaces everything currently in the app. Export your current ledger first if you want to keep a copy.")
             }
             .alert(importResult?.title ?? "", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } }), presenting: importResult) { _ in
                 Button("OK", role: .cancel) {}
@@ -423,10 +466,13 @@ struct PrivacyPolicyView: View {
     var body: some View {
         List {
             Section("Data stored on your device") {
-                Text("Scoops Cash Flow stores the opening balance, income, scoops (expenses), categories, and pay period history in the app’s local data directory. The app has no bank connection, account sign-in, advertising, analytics, or financial data service.")
+                Text("Scoops Cash Flow stores the opening balance, income, scoops (expenses), categories, buckets, and pay period history in the app’s local data directory. The app has no bank connection, account sign-in, advertising, analytics, or financial data service.")
             }
             Section("Data sharing and backups") {
                 Text("The app does not send your ledger to the developer or a third-party server. iOS device backups may include this app’s local data according to your device backup settings. If you choose Export ledger backup, iOS opens the system sharing interface so you can save or share a JSON copy. The destination you choose may store or transmit that copy under its own privacy practices. If you choose Import ledger backup, the app reads only the file you select and replaces the ledger on this device with its contents.")
+            }
+            Section("Purchases") {
+                Text("Unlimited Buckets is an optional one-time purchase handled by Apple. The app asks the App Store whether you’ve bought it. Payment details go to Apple, not the developer, and your ledger is not part of the purchase.")
             }
             Section("Retention and deletion") {
                 Text("Your ledger remains in the app until you delete it. If a saved ledger can’t be read and you start over or import a backup, the app keeps the unreadable file on your device so you can share it. Use Settings → Delete all local data to erase the ledger and any unreadable copies from this app, or delete the app from your device. Exported copies are managed separately by the location where you saved or shared them.")

@@ -46,6 +46,8 @@ struct TransactionFormView: View {
     @Environment(\.dismiss) private var dismiss
     let kind: TransactionKind
     var existing: CashTransaction? = nil
+    /// Records a new scoop into this bucket. An existing scoop carries its own bucket.
+    var bucketID: UUID? = nil
     @State private var amount = ""
     @State private var title = ""
     @State private var source = ""
@@ -70,6 +72,7 @@ struct TransactionFormView: View {
                         }
                     }
                     Section("Details") { TextField("Description or merchant", text: $title) }
+                    if let existing { moveSection(existing) }
                 } else if isBalanceAdjustment {
                     Section("Balance adjustment") {
                         TextField("Reason (optional)", text: $title)
@@ -91,11 +94,25 @@ struct TransactionFormView: View {
             .onAppear { loadExisting() }
         }
     }
+    @ViewBuilder private func moveSection(_ scoop: CashTransaction) -> some View {
+        let targets = ledger.data.buckets.filter { $0.id != scoop.bucketID }
+        if scoop.bucketID != nil || !targets.isEmpty {
+            Section {
+                if !targets.isEmpty {
+                    Menu {
+                        ForEach(targets) { bucket in Button { save(movingTo: .bucket(bucket.id)) } label: { Label(bucket.name, systemImage: bucket.icon) } }
+                    } label: { Label("Move to bucket…", systemImage: "tray.and.arrow.down") }
+                }
+                if scoop.bucketID != nil { Button { save(movingTo: .everyday) } label: { Label("Move to everyday", systemImage: "tray.and.arrow.up") } }
+            } footer: { Text(scoop.bucketID == nil ? "Moving a scoop to a bucket takes it out of your available cash and pay period totals." : "Moving this scoop to everyday counts it against available cash and its pay period.") }
+        }
+    }
+    private enum MoveTarget { case everyday, bucket(UUID) }
     private func loadExisting() {
         guard let existing else { return }
         amount = Money.input(existing.amountCents); title = existing.title; source = existing.source; date = existing.date; categoryID = existing.categoryID
     }
-    private func save() {
+    private func save(movingTo target: MoveTarget? = nil) {
         guard let cents = Money.cents(from: amount) else { error = "Enter a valid amount."; return }
         if isBalanceAdjustment {
             guard cents != 0 else { error = "Enter an amount other than zero."; return }
@@ -113,7 +130,14 @@ struct TransactionFormView: View {
         guard cents > 0 else { error = "Enter an amount greater than zero."; return }
         if isExpense && categoryID == nil { error = "Choose a category."; return }
         if isExpense, let categoryID {
-            if var transaction = existing { transaction.amountCents = cents; transaction.categoryID = categoryID; transaction.title = title.isEmpty ? ledger.categoryName(categoryID) : title; transaction.date = date; ledger.update(transaction) }
+            if var transaction = existing { transaction.amountCents = cents; transaction.categoryID = categoryID; transaction.title = title.isEmpty ? ledger.categoryName(categoryID) : title; transaction.date = date; ledger.update(transaction)
+                switch target {
+                case .everyday: ledger.moveScoop(transaction, toBucket: nil)
+                case .bucket(let id): ledger.moveScoop(transaction, toBucket: id)
+                case nil: break
+                }
+            }
+            else if let bucketID { ledger.addBucketScoop(bucketID: bucketID, amountCents: cents, categoryID: categoryID, title: title, date: date) }
             else { ledger.addExpense(amountCents: cents, categoryID: categoryID, title: title, date: date) }
         } else if isPaycheck {
             if var transaction = existing { transaction.amountCents = cents; transaction.title = title.isEmpty ? (source.isEmpty ? "Paycheck" : source) : title; transaction.source = source; transaction.date = date; ledger.update(transaction) }

@@ -101,8 +101,10 @@ final class LedgerStore: ObservableObject {
         persist()
     }
     func update(_ transaction: CashTransaction) {
+        if updateInBucket(transaction) { return }
         guard let index = data.transactions.firstIndex(where: { $0.id == transaction.id }) else { return }
         data.transactions[index] = transaction
+        if transaction.kind == .bucketTransfer { resettle(transaction.bucketID) }
         if transaction.kind == .paycheck, let periodIndex = data.periods.firstIndex(where: { $0.paycheckTransactionID == transaction.id }) {
             data.periods[periodIndex].startDate = transaction.date
             let previousPeriod = data.periods.indices
@@ -115,7 +117,13 @@ final class LedgerStore: ObservableObject {
         persist()
     }
     func delete(_ transaction: CashTransaction) {
+        guard canDelete(transaction) else { return }
         data.transactions.removeAll { $0.id == transaction.id }
+        if let index = bucketIndex(transaction.bucketID) {
+            data.buckets[index].scoops.removeAll { $0.id == transaction.id }
+            data.buckets[index].deposits.removeAll { $0.id == transaction.id }
+            resettle(transaction.bucketID)
+        }
         persist()
     }
     func addCategory(name: String, icon: String) {
@@ -129,6 +137,9 @@ final class LedgerStore: ObservableObject {
     }
     func deleteCategory(_ category: ExpenseCategory, reassignTo: UUID) {
         for index in data.transactions.indices where data.transactions[index].categoryID == category.id { data.transactions[index].categoryID = reassignTo }
+        for bucket in data.buckets.indices {
+            for index in data.buckets[bucket].scoops.indices where data.buckets[bucket].scoops[index].categoryID == category.id { data.buckets[bucket].scoops[index].categoryID = reassignTo }
+        }
         data.categories.removeAll { $0.id == category.id }
         persist()
     }
@@ -168,6 +179,141 @@ final class LedgerStore: ObservableObject {
         return data.openingBalanceCents + data.transactions.filter { $0.date <= end }.reduce(0) { $0 + $1.kind.balanceEffect(for: $1.amountCents) }
     }
     func periodTransactions(_ period: PayPeriod) -> [CashTransaction] { data.transactions.filter { $0.periodID == period.id } }
+
+    // MARK: Buckets
+
+    var openBuckets: [Bucket] { data.buckets.filter { !$0.isFinished } }
+    var finishedBuckets: [Bucket] { data.buckets.filter(\.isFinished) }
+    /// Money still in open buckets.
+    var openBucketsCents: Int64 { openBuckets.reduce(0) { $0 + summary(of: $1).remainingCents } }
+
+    func bucket(_ id: UUID?) -> Bucket? { bucketIndex(id).map { data.buckets[$0] } }
+    func bucketTransfers(_ id: UUID) -> [CashTransaction] { data.transactions.filter { $0.kind == .bucketTransfer && $0.bucketID == id } }
+    func summary(of bucket: Bucket) -> BucketSummary {
+        BucketSummary(
+            fromAvailableCents: -bucketTransfers(bucket.id).filter { $0.isSettlement != true }.reduce(0) { $0 + $1.amountCents },
+            fromElsewhereCents: bucket.deposits.reduce(0) { $0 + $1.amountCents },
+            spentCents: bucket.scoops.reduce(0) { $0 + $1.amountCents }
+        )
+    }
+    /// What deleting the bucket does to available cash: every transfer, including a settlement, is undone.
+    func availableChangeIfDeleted(_ bucket: Bucket) -> Int64 { -bucketTransfers(bucket.id).reduce(0) { $0 + $1.amountCents } }
+
+    /// The pay period a date falls in. Bucket scoops have no pay period of their own.
+    func period(for date: Date) -> PayPeriod? {
+        let day = Calendar.current.startOfDay(for: date)
+        return data.periods.filter { Calendar.current.startOfDay(for: $0.startDate) <= day }.max { $0.startDate < $1.startDate }
+    }
+    func expenses(scope: SpendingScope, allHistory: Bool) -> [CashTransaction] {
+        let current = activePeriod?.id
+        let everyday = scope == .buckets ? [] : data.transactions.filter { $0.kind == .expense && (allHistory || $0.periodID == current) }
+        let bucketed = scope == .everyday ? [] : data.buckets.flatMap(\.scoops).filter { allHistory || period(for: $0.date)?.id == current }
+        return everyday + bucketed
+    }
+
+    @discardableResult
+    func addBucket(name: String, icon: String) -> UUID {
+        let bucket = Bucket(name: name, icon: icon)
+        data.buckets.append(bucket)
+        persist()
+        return bucket.id
+    }
+    func updateBucket(_ id: UUID, name: String, icon: String) {
+        guard let index = bucketIndex(id) else { return }
+        data.buckets[index].name = name
+        data.buckets[index].icon = icon
+        for transaction in data.transactions.indices where data.transactions[transaction].kind == .bucketTransfer && data.transactions[transaction].bucketID == id { data.transactions[transaction].title = name }
+        persist()
+    }
+    func addBucketScoop(bucketID: UUID, amountCents: Int64, categoryID: UUID, title: String, date: Date) {
+        guard let index = bucketIndex(bucketID) else { return }
+        data.buckets[index].scoops.append(CashTransaction(kind: .expense, amountCents: amountCents, date: date, categoryID: categoryID, title: title.isEmpty ? categoryName(categoryID) : title, bucketID: bucketID))
+        resettle(bucketID)
+        persist()
+    }
+    /// Adds money that was never part of available cash.
+    func addBucketDeposit(bucketID: UUID, amountCents: Int64, source: String, date: Date) {
+        guard let index = bucketIndex(bucketID) else { return }
+        let source = source.isEmpty ? "Outside money" : source
+        data.buckets[index].deposits.append(CashTransaction(kind: .income, amountCents: amountCents, date: date, title: source, source: source, bucketID: bucketID))
+        resettle(bucketID)
+        persist()
+    }
+    /// Moves money between available cash and a bucket. Positive amounts go into the bucket.
+    func transferToBucket(bucketID: UUID, amountCents: Int64, date: Date) {
+        guard let bucket = bucket(bucketID) else { return }
+        data.transactions.append(CashTransaction(kind: .bucketTransfer, amountCents: -amountCents, date: date, periodID: period(for: date)?.id, title: bucket.name, bucketID: bucketID))
+        resettle(bucketID)
+        persist()
+    }
+    /// Moves a scoop into a bucket, or back to everyday spending when `bucketID` is nil.
+    func moveScoop(_ scoop: CashTransaction, toBucket bucketID: UUID?) {
+        guard scoop.kind == .expense, scoop.bucketID != bucketID, bucketID == nil || bucket(bucketID) != nil else { return }
+        let oldBucketID = scoop.bucketID
+        data.transactions.removeAll { $0.id == scoop.id }
+        if let old = bucketIndex(oldBucketID) { data.buckets[old].scoops.removeAll { $0.id == scoop.id } }
+        var moved = scoop
+        moved.bucketID = bucketID
+        if let new = bucketIndex(bucketID) {
+            data.buckets[new].scoops.append(moved)
+        } else {
+            // Scoops that started out as everyday keep their original pay period.
+            if moved.periodID == nil { moved.periodID = period(for: moved.date)?.id }
+            data.transactions.append(moved)
+        }
+        resettle(oldBucketID)
+        resettle(bucketID)
+        persist()
+    }
+    /// Finishes a bucket, or changes the choices made when it was finished.
+    func finishBucket(_ id: UUID, addsOutsideLeftover: Bool, coversOverage: Bool) {
+        guard let index = bucketIndex(id) else { return }
+        data.buckets[index].finishedAt = data.buckets[index].finishedAt ?? .now
+        data.buckets[index].addsOutsideLeftover = addsOutsideLeftover
+        data.buckets[index].coversOverage = coversOverage
+        resettle(id)
+        persist()
+    }
+    func reopenBucket(_ id: UUID) {
+        guard let index = bucketIndex(id) else { return }
+        data.buckets[index].finishedAt = nil
+        resettle(id)
+        persist()
+    }
+    /// Removes the bucket and everything in it, returning all money that came from available cash.
+    func deleteBucket(_ id: UUID) {
+        data.transactions.removeAll { $0.kind == .bucketTransfer && $0.bucketID == id }
+        data.buckets.removeAll { $0.id == id }
+        persist()
+    }
+    /// Settlements are derived, and a bucket can't return more to available cash than came from it.
+    func canDelete(_ transaction: CashTransaction) -> Bool {
+        guard transaction.kind == .bucketTransfer else { return true }
+        guard transaction.isSettlement != true, let bucket = bucket(transaction.bucketID) else { return false }
+        return summary(of: bucket).fromAvailableCents + transaction.amountCents >= 0
+    }
+
+    private func bucketIndex(_ id: UUID?) -> Int? { id.flatMap { id in data.buckets.firstIndex { $0.id == id } } }
+    private func updateInBucket(_ transaction: CashTransaction) -> Bool {
+        guard let bucket = bucketIndex(transaction.bucketID) else { return false }
+        if let index = data.buckets[bucket].scoops.firstIndex(where: { $0.id == transaction.id }) { data.buckets[bucket].scoops[index] = transaction }
+        else if let index = data.buckets[bucket].deposits.firstIndex(where: { $0.id == transaction.id }) { data.buckets[bucket].deposits[index] = transaction }
+        else { return false }
+        resettle(transaction.bucketID)
+        persist()
+        return true
+    }
+    /// Keeps a finished bucket's settlement correct after any change to it.
+    private func resettle(_ id: UUID?) {
+        guard let bucket = bucket(id) else { return }
+        let existing = bucketTransfers(bucket.id).first { $0.isSettlement == true }
+        data.transactions.removeAll { $0.kind == .bucketTransfer && $0.bucketID == bucket.id && $0.isSettlement == true }
+        guard let finishedAt = bucket.finishedAt else { return }
+        let amount = summary(of: bucket).settlementCents(addsOutsideLeftover: bucket.addsOutsideLeftover, coversOverage: bucket.coversOverage)
+        guard amount != 0 else { return }
+        data.transactions.append(CashTransaction(id: existing?.id ?? UUID(), kind: .bucketTransfer, amountCents: amount, date: finishedAt, periodID: period(for: finishedAt)?.id, title: bucket.name, bucketID: bucket.id, isSettlement: true))
+    }
+
     private func persist() {
         guard loadState == .loaded else { return assertionFailure("Tried to save before the ledger was loaded") }
         do { try write(data) }
@@ -210,23 +356,34 @@ struct LedgerBackup {
 
     private static func isValid(_ ledger: LedgerData) -> Bool {
         func isUnique(_ ids: [UUID]) -> Bool { Set(ids).count == ids.count }
+        let allTransactions = ledger.transactions + ledger.buckets.flatMap { $0.scoops + $0.deposits }
         guard Locale.commonISOCurrencyCodes.contains(ledger.currencyCode),
               isUnique(ledger.categories.map(\.id)),
-              isUnique(ledger.transactions.map(\.id)),
+              isUnique(ledger.buckets.map(\.id)),
+              isUnique(allTransactions.map(\.id)),
               isUnique(ledger.periods.map(\.id)) else { return false }
 
-        let dates = ledger.transactions.map(\.date) + ledger.periods.map(\.startDate) + ledger.periods.compactMap(\.endDate)
+        // Bucket money must belong to its bucket, and only bucket transfers link to one from the ledger.
+        let bucketIDs = Set(ledger.buckets.map(\.id))
+        guard ledger.buckets.allSatisfy({ bucket in
+            bucket.scoops.allSatisfy { $0.kind == .expense && $0.bucketID == bucket.id } && bucket.deposits.allSatisfy { $0.kind == .income && $0.bucketID == bucket.id }
+        }), ledger.transactions.allSatisfy({ $0.kind == .bucketTransfer ? $0.bucketID.map(bucketIDs.contains) == true : $0.bucketID == nil }) else { return false }
+        let settled = ledger.transactions.filter { $0.isSettlement == true }.map(\.bucketID)
+        guard Set(settled).count == settled.count, settled.allSatisfy({ id in ledger.buckets.contains { $0.id == id && $0.isFinished } }) else { return false }
+
+        let dates = allTransactions.map(\.date) + ledger.buckets.map(\.createdAt) + ledger.buckets.compactMap(\.finishedAt) + ledger.periods.map(\.startDate) + ledger.periods.compactMap(\.endDate)
         guard dates.allSatisfy({ $0 >= .distantPast && $0 <= .distantFuture }) else { return false }
 
-        // Only balance adjustments can be negative; other kinds get their sign from the kind.
-        guard ledger.transactions.allSatisfy({ $0.kind == .balanceAdjustment || $0.amountCents >= 0 }) else { return false }
+        // Only adjustments and transfers can be negative; other kinds get their sign from the kind.
+        guard allTransactions.allSatisfy({ $0.kind == .balanceAdjustment || $0.kind == .bucketTransfer || $0.amountCents >= 0 }) else { return false }
 
         // Integer overflow traps, so an oversized total would crash the app on every launch.
-        // Bounding the sum of magnitudes keeps every balance the app derives in range.
+        // Bounding the sum of magnitudes keeps every balance the app derives in range,
+        // with room for settlements.
         var total = UInt64(0)
-        for amount in [ledger.openingBalanceCents] + ledger.transactions.map(\.amountCents) {
+        for amount in [ledger.openingBalanceCents] + allTransactions.map(\.amountCents) {
             let (sum, overflow) = total.addingReportingOverflow(amount.magnitude)
-            guard !overflow, sum <= UInt64(Int64.max) else { return false }
+            guard !overflow, sum <= UInt64(Int64.max / 4) else { return false }
             total = sum
         }
         return true

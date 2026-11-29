@@ -9,7 +9,7 @@ Scoops Cash Flow is a personal cash-flow tracking app. This policy describes the
 
 ## Information in the app
 
-Scoops Cash Flow stores the information you enter—opening cash, income, scoops (expenses), descriptions, categories, dates, and pay periods—in the app’s local data directory on your Apple device. The app does not provide accounts, connect to banks, or send ledger data to the developer’s or another provider’s server. It contains no advertising or analytics SDKs.
+Scoops Cash Flow stores the information you enter—opening cash, income, scoops (expenses), descriptions, categories, dates, buckets, and pay periods—in the app’s local data directory on your Apple device. The app does not provide accounts, connect to banks, or send ledger data to the developer’s or another provider’s server. It contains no advertising or analytics SDKs.
 
 ## Sharing and device backups
 
@@ -18,6 +18,10 @@ If you choose **Export ledger backup**, Scoops Cash Flow creates a JSON copy and
 If you choose **Import ledger backup**, Scoops Cash Flow reads only the file you select and replaces the ledger on your device with its contents. The file is not sent anywhere.
 
 iOS device backups may include app data according to your device backup settings and Apple’s backup behavior.
+
+## Purchases
+
+Unlimited Buckets is an optional one-time purchase handled by Apple. The app asks the App Store whether you have bought it. Payment details go to Apple, not to the developer, and your ledger is not part of the purchase.
 
 ## Security
 
