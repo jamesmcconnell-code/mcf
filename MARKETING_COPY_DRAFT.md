@@ -26,6 +26,9 @@ Add an expense, choose a category, and see the running balance update.
 **Look back anytime**  
 Review pay periods, category totals, and past entries. Make a dated balance adjustment if your real-world balance needs a correction.
 
+**Set money aside in a bucket**  
+Budget for a trip or project separately, and keep its scoops out of your paycheck totals. Your first bucket is free.
+
 ### Your ledger, your numbers
 
 Scoops uses the entries you choose to record. It doesn’t connect to banks, import bank transactions, or give financial advice. Your ledger is stored on your device. You can export a JSON backup and choose where to save or share it.
@@ -76,4 +79,4 @@ Coming soon to the App Store.
 
 ## After approval
 
-Replace each “Coming soon to the App Store” line with a download button or the direct App Store link. Only say “Free” if the App Store listing is set to a free price when it launches.
+Replace each “Coming soon to the App Store” line with a download button or the direct App Store link. Only say “Free” if the App Store listing is set to a free price when it launches, and mention the optional in-app purchase.

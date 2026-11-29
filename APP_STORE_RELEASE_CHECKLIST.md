@@ -14,6 +14,15 @@
 - [x] Add the planned support email to the in-app and draft privacy policies.
 - [ ] Rebuild and run the app in local Xcode after these changes. This environment currently cannot access a Simulator runtime to finish asset catalog compilation.
 
+## Needed for 1.2 (Buckets)
+
+- [ ] Accept the Paid Apps agreement and complete tax and banking details.
+- [ ] Create the Unlimited Buckets non-consumable in App Store Connect with Family Sharing off, and attach it to version 1.2.
+- [ ] Run the unit tests in Xcode, including the purchase test.
+- [ ] Test purchase, cancel, restore, and a fresh install with a sandbox account on a physical iPhone.
+- [ ] Test updating from 1.1 with existing data.
+- [ ] Publish the updated privacy policy.
+
 ## Still needed before submission
 
 - [ ] Resolve the Guideline 2.1 information request: complete physical-device QA, attach a latest-iOS walkthrough recording, and add the requested review details to Notes.

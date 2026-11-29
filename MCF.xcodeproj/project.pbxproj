@@ -15,6 +15,10 @@
 		A10000000000000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* Assets.xcassets */; };
 		A10000000000000000000007 /* AppLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* AppLockManager.swift */; };
 		A10000000000000000000008 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* PrivacyInfo.xcprivacy */; };
+		A10000000000000000000010 /* BucketViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* BucketViews.swift */; };
+		A10000000000000000000011 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* PurchaseManager.swift */; };
+		B10000000000000000000001 /* BucketTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* BucketTests.swift */; };
+		B10000000000000000000002 /* Unlimited.storekit in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* Unlimited.storekit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +32,11 @@
 		A20000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000009 /* AppLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager.swift; sourceTree = "<group>"; };
 		A2000000000000000000000A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A20000000000000000000010 /* BucketViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BucketViews.swift; sourceTree = "<group>"; };
+		A20000000000000000000011 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* Unlimited.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Unlimited.storekit; sourceTree = "<group>"; };
+		B20000000000000000000001 /* BucketTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BucketTests.swift; path = Tests/BucketTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000002 /* MCFTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MCFTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -53,6 +62,10 @@
 				A20000000000000000000008 /* Info.plist */,
 				A2000000000000000000000A /* PrivacyInfo.xcprivacy */,
 				A20000000000000000000009 /* AppLockManager.swift */,
+				A20000000000000000000012 /* Unlimited.storekit */,
+				A20000000000000000000011 /* PurchaseManager.swift */,
+				A20000000000000000000010 /* BucketViews.swift */,
+				B20000000000000000000001 /* BucketTests.swift */,
 				A30000000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -61,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000007 /* MCF.app */,
+				B20000000000000000000002 /* MCFTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -84,6 +98,23 @@
 			productName = MCF;
 			productReference = A20000000000000000000007 /* MCF.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B50000000000000000000001 /* MCFTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B60000000000000000000001 /* Build configuration list for PBXNativeTarget "MCFTests" */;
+			buildPhases = (
+				B40000000000000000000001 /* Sources */,
+				B40000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B80000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = MCFTests;
+			productName = MCFTests;
+			productReference = B20000000000000000000002 /* MCFTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -114,6 +145,7 @@
 			projectRoot = "";
 			targets = (
 				A50000000000000000000001 /* MCF */,
+				B50000000000000000000001 /* MCFTests */,
 			);
 		};
 /* End PBXProject section */
@@ -125,6 +157,14 @@
 			files = (
 				A10000000000000000000006 /* Assets.xcassets in Resources */,
 				A10000000000000000000008 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B40000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000002 /* Unlimited.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -141,10 +181,38 @@
 				A10000000000000000000004 /* AppViews.swift in Sources */,
 				A10000000000000000000005 /* Forms.swift in Sources */,
 				A10000000000000000000007 /* AppLockManager.swift in Sources */,
+				A10000000000000000000011 /* PurchaseManager.swift in Sources */,
+				A10000000000000000000010 /* BucketViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B40000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000001 /* BucketTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		B70000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A50000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001;
+			remoteInfo = MCF;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		B80000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* MCF */;
+			targetProxy = B70000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A70000000000000000000001 /* Debug */ = {
@@ -152,12 +220,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 54RN572699;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -170,12 +238,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 54RN572699;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -186,6 +254,7 @@
 		A70000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ENABLE_TESTABILITY = YES;
 				CLANG_ENABLE_MODULES = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
@@ -200,6 +269,38 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B70000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 54RN572699;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MCF.app/MCF";
+			};
+			name = Debug;
+		};
+		B70000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 54RN572699;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MCF.app/MCF";
 			};
 			name = Release;
 		};
@@ -220,6 +321,15 @@
 			buildConfigurations = (
 				A70000000000000000000003 /* Debug */,
 				A70000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B60000000000000000000001 /* Build configuration list for PBXNativeTarget "MCFTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B70000000000000000000011 /* Debug */,
+				B70000000000000000000012 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

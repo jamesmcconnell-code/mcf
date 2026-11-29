@@ -1,0 +1,20 @@
+{
+  "identifier" : "5C00B5A1",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6700000001",
+      "localizations" : [
+        { "description" : "Create as many buckets as you like.", "displayName" : "Unlimited Buckets", "locale" : "en_US" }
+      ],
+      "productID" : "com.mcf.scoops.unlimitedbuckets",
+      "referenceName" : "Unlimited Buckets",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {},
+  "subscriptionGroups" : [],
+  "version" : { "major" : 3, "minor" : 0 }
+}

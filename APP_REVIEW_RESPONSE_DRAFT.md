@@ -8,9 +8,9 @@ Scoops Cash Flow is a manually maintained personal cash-flow ledger. It lets use
 
 To try the main flow, launch the app and enter an opening balance and currency. Tap Get started, start a pay period, and enter a paycheck as income. Tap Add a scoop, enter an expense, select a category, and save. The Overview shows the calculated balance and current-period totals. Use Periods to review pay periods and Scoops to review spending categories. In Settings, a reviewer can review the privacy information, export a JSON backup, record a dated balance adjustment, or enable the optional app lock.
 
-There is no account registration, sign-in, or login; no credentials or sample files are needed. There is no user-generated content, paid content, subscription, or in-app purchase.
+There is no account registration, sign-in, or login; no credentials or sample files are needed. There is no user-generated content or subscription. One optional non-consumable in-app purchase, Unlimited Buckets, is available from version 1.2.
 
-Core ledger functionality runs locally on the device. The app has no bank connection, payment processor, external financial-data provider, analytics service, or developer-operated backend. It uses Apple’s LocalAuthentication API for optional device authentication, iOS Complete Data Protection for its local ledger file, and Apple’s system sharing interface when a user chooses to export a backup. The user chooses the destination for any exported file. The app includes links to its support and privacy pages.
+Core ledger functionality runs locally on the device. Purchases use Apple In-App Purchase. The app has no bank connection, third-party payment processor, external financial-data provider, analytics service, or developer-operated backend. It uses Apple’s LocalAuthentication API for optional device authentication, iOS Complete Data Protection for its local ledger file, and Apple’s system sharing interface when a user chooses to export a backup. The user chooses the destination for any exported file. The app includes links to its support and privacy pages.
 
 The app’s functionality is consistent across regions. Users can choose from the supported currencies USD, CAD, GBP, EUR, AUD, NZD, and CHF; there are no region-specific features or financial providers.
 

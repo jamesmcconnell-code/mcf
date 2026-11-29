@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 enum TransactionKind: String, Codable, CaseIterable, Identifiable, Hashable {
-    case expense, paycheck, income, balanceAdjustment
+    case expense, paycheck, income, balanceAdjustment, bucketTransfer
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -10,6 +10,7 @@ enum TransactionKind: String, Codable, CaseIterable, Identifiable, Hashable {
         case .paycheck: "Paycheck"
         case .income: "Income"
         case .balanceAdjustment: "Balance adjustment"
+        case .bucketTransfer: "Bucket transfer"
         }
     }
     var sign: Int64 { self == .expense ? -1 : 1 }
@@ -39,6 +40,52 @@ struct CashTransaction: Codable, Identifiable, Hashable {
     var periodID: UUID?
     var title: String
     var source: String = ""
+    /// Set on bucket transfers, and on the scoops and deposits stored inside a bucket.
+    var bucketID: UUID? = nil
+    /// Marks the one transfer that settles a finished bucket. Its amount is always derived.
+    var isSettlement: Bool? = nil
+}
+
+/// Separately budgeted money, such as a trip. Scoops and outside deposits live here rather than in
+/// the ledger's transactions, so they never count toward available cash or pay periods. Money moved
+/// to or from available cash is a `.bucketTransfer` in the ledger's transactions.
+struct Bucket: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var name: String
+    var icon: String
+    var createdAt: Date = Date()
+    var finishedAt: Date? = nil
+    var scoops: [CashTransaction] = []
+    var deposits: [CashTransaction] = []
+    /// Choices made when finishing.
+    var addsOutsideLeftover = false
+    var coversOverage = false
+    var isFinished: Bool { finishedAt != nil }
+    static let icons = ["airplane", "suitcase.fill", "beach.umbrella.fill", "tent.fill", "car.fill", "gift.fill", "heart.fill", "house.fill", "hammer.fill", "graduationcap.fill", "party.popper.fill", "cart.fill", "pawprint.fill", "music.note", "star.fill"]
+}
+
+struct BucketSummary {
+    /// Net amount moved in from available cash, before any settlement.
+    var fromAvailableCents: Int64
+    var fromElsewhereCents: Int64
+    var spentCents: Int64
+
+    var fundedCents: Int64 { fromAvailableCents + fromElsewhereCents }
+    var remainingCents: Int64 { fundedCents - spentCents }
+    var overageCents: Int64 { max(0, -remainingCents) }
+    /// Outside money is treated as spent first, so set-aside cash is what comes back.
+    var availableLeftoverCents: Int64 { max(0, min(remainingCents, fromAvailableCents)) }
+    var outsideLeftoverCents: Int64 { max(0, remainingCents) - availableLeftoverCents }
+
+    /// The change to available cash when the bucket is finished.
+    func settlementCents(addsOutsideLeftover: Bool, coversOverage: Bool) -> Int64 {
+        availableLeftoverCents + (addsOutsideLeftover ? outsideLeftoverCents : 0) - (coversOverage ? overageCents : 0)
+    }
+}
+
+enum SpendingScope: String, CaseIterable, Identifiable {
+    case everyday = "Everyday", buckets = "Buckets", all = "All"
+    var id: String { rawValue }
 }
 
 struct CategorySpend: Identifiable {
@@ -62,7 +109,24 @@ struct LedgerData: Codable {
     var transactions: [CashTransaction]
     var periods: [PayPeriod]
     var hasCompletedSetup: Bool
+    var buckets: [Bucket] = []
     static let fresh = LedgerData(openingBalanceCents: 0, currencyCode: ["USD", "CAD", "GBP", "EUR", "AUD", "NZD", "CHF"].contains(Locale.current.currency?.identifier ?? "USD") ? (Locale.current.currency?.identifier ?? "USD") : "USD", categories: ExpenseCategory.defaults, transactions: [], periods: [], hasCompletedSetup: false)
+}
+
+extension LedgerData {
+    // Ledgers and backups saved before version 1.2 have no buckets.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            openingBalanceCents: try container.decode(Int64.self, forKey: .openingBalanceCents),
+            currencyCode: try container.decode(String.self, forKey: .currencyCode),
+            categories: try container.decode([ExpenseCategory].self, forKey: .categories),
+            transactions: try container.decode([CashTransaction].self, forKey: .transactions),
+            periods: try container.decode([PayPeriod].self, forKey: .periods),
+            hasCompletedSetup: try container.decode(Bool.self, forKey: .hasCompletedSetup),
+            buckets: try container.decodeIfPresent([Bucket].self, forKey: .buckets) ?? []
+        )
+    }
 }
 
 enum Money {
