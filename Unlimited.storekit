@@ -9,7 +9,7 @@
       "localizations" : [
         { "description" : "Create as many buckets as you like.", "displayName" : "Unlimited Buckets", "locale" : "en_US" }
       ],
-      "productID" : "com.mcf.scoops.unlimitedbuckets",
+      "productID" : "com.mcf.scoops.plus",
       "referenceName" : "Unlimited Buckets",
       "type" : "NonConsumable"
     }

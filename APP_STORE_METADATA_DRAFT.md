@@ -37,7 +37,7 @@ Scoops is a manual record-keeping and arithmetic tool. It does not provide finan
 
 ## App Review notes draft
 
-Scoops is an offline, manually entered cash-flow ledger. It has no account sign-in, bank connection, money-transfer feature, lending, investing, or financial advice. “Bucket transfers” are bookkeeping entries only; no real money moves. The only purchase is one optional non-consumable, Unlimited Buckets (`com.mcf.scoops.unlimitedbuckets`), sold through Apple In-App Purchase. No demo credentials are required.
+Scoops is an offline, manually entered cash-flow ledger. It has no account sign-in, bank connection, money-transfer feature, lending, investing, or financial advice. “Bucket transfers” are bookkeeping entries only; no real money moves. The only purchase is one optional non-consumable, Unlimited Buckets (`com.mcf.scoops.plus`), sold through Apple In-App Purchase. No demo credentials are required.
 
 To review the main flow:
 
@@ -61,7 +61,7 @@ The app lock uses Apple LocalAuthentication. If testing in Simulator, Face ID/pa
 
 - Type: Non-Consumable
 - Reference name: Unlimited Buckets
-- Product ID: `com.mcf.scoops.unlimitedbuckets`
+- Product ID: `com.mcf.scoops.plus`
 - Price: $1.99 (USD)
 - Family Sharing: Off
 - Display name: Unlimited Buckets

@@ -193,7 +193,7 @@ final class BucketTests: XCTestCase {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Unlimited", withExtension: "storekit"))
         let config = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let product = try XCTUnwrap((config["products"] as? [[String: Any]])?.first)
-        XCTAssertEqual(product["productID"] as? String, PurchaseManager.unlimitedBucketsID)
+        XCTAssertEqual(product["productID"] as? String, PurchaseManager.plusID)
         XCTAssertEqual(product["displayPrice"] as? String, "1.99")
         XCTAssertEqual(product["type"] as? String, "NonConsumable")
         XCTAssertEqual(product["familyShareable"] as? Bool, false)

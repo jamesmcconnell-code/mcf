@@ -5,7 +5,7 @@ import StoreKit
 /// can always view, edit, export, import, and delete the buckets they have.
 @MainActor
 final class PurchaseManager: ObservableObject {
-    static let unlimitedBucketsID = "com.mcf.scoops.unlimitedbuckets"
+    static let plusID = "com.mcf.scoops.plus"
     static let freeBuckets = 1
 
     @Published private(set) var isUnlocked = false
@@ -31,7 +31,7 @@ final class PurchaseManager: ObservableObject {
     func refreshEntitlement() async {
         var unlocked = false
         for await entitlement in StoreKit.Transaction.currentEntitlements {
-            if case .verified(let transaction) = entitlement, transaction.productID == Self.unlimitedBucketsID, transaction.revocationDate == nil { unlocked = true }
+            if case .verified(let transaction) = entitlement, transaction.productID == Self.plusID, transaction.revocationDate == nil { unlocked = true }
         }
         isUnlocked = unlocked
     }
@@ -39,7 +39,7 @@ final class PurchaseManager: ObservableObject {
         guard product == nil else { return }
         isWorking = true
         defer { isWorking = false }
-        product = try? await Product.products(for: [Self.unlimitedBucketsID]).first
+        product = try? await Product.products(for: [Self.plusID]).first
     }
     func purchase() async {
         guard let product, !isWorking else { return }
