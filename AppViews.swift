@@ -232,7 +232,11 @@ struct TransactionRow: View {
     var showsBucket = true
     private var isExpense: Bool { transaction.kind == .expense }
     private var subtitle: String {
-        if transaction.kind == .bucketTransfer { return transaction.isSettlement == true ? "Bucket finished" : transaction.amountCents < 0 ? "Moved to bucket" : "Returned from bucket" }
+        if transaction.kind == .bucketTransfer {
+            // A named transfer shows its name as the title, so the subtitle says which bucket.
+            let bucket = transaction.source.isEmpty ? "bucket" : transaction.title
+            return transaction.isSettlement == true ? "Bucket finished" : transaction.amountCents < 0 ? "Moved to \(bucket)" : "Returned from \(bucket)"
+        }
         guard isExpense else { return transaction.kind.title }
         let category = ledger.categoryName(transaction.categoryID)
         if showsBucket, let bucket = ledger.bucket(transaction.bucketID) { return "\(category) · \(bucket.name)" }
@@ -250,7 +254,7 @@ struct TransactionRow: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(isExpense ? Color(hex: 0xD49B4A) : Color(hex: 0x14203D)).frame(width: 40, height: 40).background((isExpense ? Color(hex: 0xD49B4A) : Color(hex: 0x14203D)).opacity(0.1), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text(transaction.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(transaction.kind == .bucketTransfer && !transaction.source.isEmpty ? transaction.source : transaction.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -355,8 +359,13 @@ struct PeriodDetailView: View {
                 LabeledContent("Paycheck", value: Money.string(income.filter { $0.kind == .paycheck }.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
                 LabeledContent("Additional income", value: Money.string(income.filter { $0.kind == .income }.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
                 LabeledContent("Scoops out", value: Money.string(expenses.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode))
-                let bucketTransfers = transactions.filter { $0.kind == .bucketTransfer }
-                if !bucketTransfers.isEmpty { LabeledContent("Net bucket transfers", value: Money.string(bucketTransfers.reduce(0) { $0 + $1.amountCents }, currency: ledger.data.currencyCode)) }
+                let transfers = transactions.filter { $0.kind == .bucketTransfer }
+                let saved = -transfers.filter { $0.amountCents < 0 && $0.isSettlement != true }.reduce(Int64(0)) { $0 + $1.amountCents }
+                let returned = transfers.filter { $0.amountCents > 0 }.reduce(Int64(0)) { $0 + $1.amountCents }
+                let covered = -transfers.filter { $0.amountCents < 0 && $0.isSettlement == true }.reduce(Int64(0)) { $0 + $1.amountCents }
+                if saved > 0 { LabeledContent("Saved to buckets", value: Money.string(saved, currency: ledger.data.currencyCode)) }
+                if returned > 0 { LabeledContent("Returned from buckets", value: Money.string(returned, currency: ledger.data.currencyCode)) }
+                if covered > 0 { LabeledContent("Covered for buckets", value: Money.string(covered, currency: ledger.data.currencyCode)) }
                 LabeledContent("Ending available cash", value: Money.string(ledger.periodEndingCash(period), currency: ledger.data.currencyCode))
             }
             Section("Scoops by category") {
@@ -392,10 +401,10 @@ struct SettingsView: View {
                 Button { showBalanceAdjustment = true } label: { Label("Record balance adjustment", systemImage: "arrow.left.arrow.right") }
                 Button { showCategories = true } label: { Label("Scoop categories", systemImage: "tag") }
             }
-            Section("Buckets") {
-                if purchases.isUnlocked { Label("Unlimited Buckets unlocked", systemImage: "checkmark.seal.fill") }
+            Section("Scoops Plus") {
+                if purchases.isUnlocked { Label("Scoops Plus unlocked", systemImage: "checkmark.seal.fill") }
                 else {
-                    Button { showPaywall = true } label: { Label("Unlock Unlimited Buckets", systemImage: "tray.full") }
+                    Button { showPaywall = true } label: { Label("Unlock Scoops Plus", systemImage: "tray.full") }
                     Button { Task { await purchases.restore() } } label: { Label("Restore Purchases", systemImage: "arrow.clockwise") }.disabled(purchases.isWorking)
                 }
             }
@@ -433,7 +442,7 @@ struct SettingsView: View {
             }
         }.navigationTitle("Settings")
             .sheet(isPresented: $showCategories) { CategoryManagerView() }
-            .sheet(isPresented: $showPaywall) { BucketsPaywallView() }
+            .sheet(isPresented: $showPaywall) { PlusPaywallView() }
             .alert("Purchases", isPresented: Binding(get: { !showPaywall && purchases.message != nil }, set: { if !$0 { purchases.message = nil } })) { Button("OK", role: .cancel) {} } message: { Text(purchases.message ?? "") }
             .sheet(isPresented: $showBalanceAdjustment) { TransactionFormView(kind: .balanceAdjustment) }
             .sheet(item: Binding(get: { exportURL.map(ExportFile.init) }, set: { exportURL = $0?.url })) { file in ShareLink(item: file.url) { Label("Share backup", systemImage: "square.and.arrow.up") }.presentationDetents([.medium]) }
@@ -472,7 +481,7 @@ struct PrivacyPolicyView: View {
                 Text("The app does not send your ledger to the developer or a third-party server. iOS device backups may include this app’s local data according to your device backup settings. If you choose Export ledger backup, iOS opens the system sharing interface so you can save or share a JSON copy. The destination you choose may store or transmit that copy under its own privacy practices. If you choose Import ledger backup, the app reads only the file you select and replaces the ledger on this device with its contents.")
             }
             Section("Purchases") {
-                Text("Unlimited Buckets is an optional one-time purchase handled by Apple. The app asks the App Store whether you’ve bought it. Payment details go to Apple, not the developer, and your ledger is not part of the purchase.")
+                Text("Scoops Plus is an optional one-time purchase handled by Apple. The app asks the App Store whether you’ve bought it. Payment details go to Apple, not the developer, and your ledger is not part of the purchase.")
             }
             Section("Retention and deletion") {
                 Text("Your ledger remains in the app until you delete it. If a saved ledger can’t be read and you start over or import a backup, the app keeps the unreadable file on your device so you can share it. Use Settings → Delete all local data to erase the ledger and any unreadable copies from this app, or delete the app from your device. Exported copies are managed separately by the location where you saved or shared them.")

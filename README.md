@@ -8,7 +8,9 @@ The ledger is stored as JSON in the app's Application Support directory. Amounts
 
 Buckets track money budgeted separately, such as a trip. Bucket scoops and outside deposits are stored inside the bucket, so they never affect available cash or pay periods. Money moved to or from available cash is recorded as a bucket transfer. Finishing a bucket adds one settlement transfer that is recalculated whenever the bucket changes.
 
-One bucket is free. Creating more needs the one-time in-app purchase `com.mcf.scoops.plus`; viewing, editing, exporting, importing, and deleting buckets is never locked. `Unlimited.storekit` provides the product when running from Xcode.
+A bucket can have a savings goal. It is saving until its funding reaches the goal, then works like any other bucket. Whether it is saving is derived from its funding, unless the user starts spending early or records a scoop after reaching the goal (`startedSpending`). Contributions are transfers or deposits, not spending, so a purchase is only counted once.
+
+One bucket is free. Creating more needs Scoops Plus, the one-time in-app purchase `com.mcf.scoops.plus`; viewing, editing, exporting, importing, and deleting buckets is never locked. `Unlimited.storekit` provides the product when running from Xcode.
 
 Run the unit tests with Product → Test in Xcode.
 
@@ -20,7 +22,7 @@ Run the unit tests with Product → Test in Xcode.
 - Scoop (expense) entry, editing, deletion, search, and category filtering
 - Custom categories and reassignment when deleting a category
 - Active and historical period reporting
-- Buckets for separately budgeted money, with optional unlimited buckets
+- Buckets for separately budgeted money and savings goals, with optional unlimited buckets (Scoops Plus)
 - Category spending charts, with or without buckets, and local JSON export and import
 - Optional Face ID, Touch ID, or device passcode app lock
 - iPhone-only distribution target

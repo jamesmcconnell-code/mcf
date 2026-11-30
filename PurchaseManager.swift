@@ -1,7 +1,7 @@
 import Foundation
 import StoreKit
 
-/// Sells the one-time unlock for unlimited buckets. Only creating buckets is ever gated, so people
+/// Sells Scoops Plus, the one-time unlock for unlimited buckets. Only creating buckets is ever gated, so people
 /// can always view, edit, export, import, and delete the buckets they have.
 @MainActor
 final class PurchaseManager: ObservableObject {
@@ -53,7 +53,7 @@ final class PurchaseManager: ObservableObject {
             case .success(.unverified):
                 message = "Your purchase couldn’t be verified. Try Restore Purchases."
             case .pending:
-                message = "Your purchase is waiting for approval. Buckets unlock once it’s approved."
+                message = "Your purchase is waiting for approval. Scoops Plus unlocks once it’s approved."
             case .userCancelled:
                 break
             @unknown default:
@@ -68,7 +68,7 @@ final class PurchaseManager: ObservableObject {
         do {
             try await AppStore.sync()
             await refreshEntitlement()
-            message = isUnlocked ? "Unlimited Buckets is unlocked." : "No earlier purchase was found for this Apple Account."
+            message = isUnlocked ? "Scoops Plus is unlocked." : "No earlier purchase was found for this Apple Account."
         } catch StoreKitError.userCancelled {
         } catch { message = "Purchases couldn’t be restored. Check your connection and try again." }
     }
