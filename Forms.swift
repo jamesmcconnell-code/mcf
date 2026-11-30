@@ -101,7 +101,7 @@ struct TransactionFormView: View {
                 if !targets.isEmpty {
                     Menu {
                         ForEach(targets) { bucket in Button { save(movingTo: .bucket(bucket.id)) } label: { Label(bucket.name, systemImage: bucket.icon) } }
-                    } label: { Label("Move to bucket…", systemImage: "tray.and.arrow.down") }
+                    } label: { Label("Move to bucket…", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
                 }
                 if scoop.bucketID != nil { Button { save(movingTo: .everyday) } label: { Label("Move to everyday", systemImage: "tray.and.arrow.up") } }
             } footer: { Text(scoop.bucketID == nil ? "Moving a scoop to a bucket takes it out of your available cash and pay period totals." : "Moving this scoop to everyday counts it against available cash and its pay period.") }
