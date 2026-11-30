@@ -183,6 +183,8 @@ final class LedgerStore: ObservableObject {
     // MARK: Buckets
 
     var openBuckets: [Bucket] { data.buckets.filter { !$0.isFinished } }
+    var savingBuckets: [Bucket] { data.buckets.filter(isSaving) }
+    var spendingBuckets: [Bucket] { openBuckets.filter { !isSaving($0) } }
     var finishedBuckets: [Bucket] { data.buckets.filter(\.isFinished) }
     /// Money still in open buckets.
     var openBucketsCents: Int64 { openBuckets.reduce(0) { $0 + summary(of: $1).remainingCents } }
@@ -195,6 +197,16 @@ final class LedgerStore: ObservableObject {
             fromElsewhereCents: bucket.deposits.reduce(0) { $0 + $1.amountCents },
             spentCents: bucket.scoops.reduce(0) { $0 + $1.amountCents }
         )
+    }
+    /// Whether the bucket is still being filled toward its goal.
+    func isSaving(_ bucket: Bucket) -> Bool {
+        guard let goal = bucket.goalCents, !bucket.isFinished, bucket.startedSpending != true else { return false }
+        return summary(of: bucket).fundedCents < goal
+    }
+    /// The most recent money added to the bucket, from available cash or elsewhere.
+    func lastContribution(to bucket: Bucket) -> CashTransaction? {
+        let contributions = bucketTransfers(bucket.id).filter { $0.isSettlement != true && $0.amountCents < 0 } + bucket.deposits
+        return contributions.max { $0.date < $1.date }
     }
     /// What deleting the bucket does to available cash: every transfer, including a settlement, is undone.
     func availableChangeIfDeleted(_ bucket: Bucket) -> Int64 { -bucketTransfers(bucket.id).reduce(0) { $0 + $1.amountCents } }
@@ -212,21 +224,24 @@ final class LedgerStore: ObservableObject {
     }
 
     @discardableResult
-    func addBucket(name: String, icon: String) -> UUID {
-        let bucket = Bucket(name: name, icon: icon)
+    func addBucket(name: String, icon: String, goalCents: Int64? = nil) -> UUID {
+        let bucket = Bucket(name: name, icon: icon, goalCents: goalCents)
         data.buckets.append(bucket)
         persist()
         return bucket.id
     }
-    func updateBucket(_ id: UUID, name: String, icon: String) {
+    func updateBucket(_ id: UUID, name: String, icon: String, goalCents: Int64?) {
         guard let index = bucketIndex(id) else { return }
         data.buckets[index].name = name
         data.buckets[index].icon = icon
+        data.buckets[index].goalCents = goalCents
+        if goalCents == nil { data.buckets[index].startedSpending = nil }
         for transaction in data.transactions.indices where data.transactions[transaction].kind == .bucketTransfer && data.transactions[transaction].bucketID == id { data.transactions[transaction].title = name }
         persist()
     }
     func addBucketScoop(bucketID: UUID, amountCents: Int64, categoryID: UUID, title: String, date: Date) {
         guard let index = bucketIndex(bucketID) else { return }
+        noteSpending(at: index)
         data.buckets[index].scoops.append(CashTransaction(kind: .expense, amountCents: amountCents, date: date, categoryID: categoryID, title: title.isEmpty ? categoryName(categoryID) : title, bucketID: bucketID))
         resettle(bucketID)
         persist()
@@ -240,9 +255,9 @@ final class LedgerStore: ObservableObject {
         persist()
     }
     /// Moves money between available cash and a bucket. Positive amounts go into the bucket.
-    func transferToBucket(bucketID: UUID, amountCents: Int64, date: Date) {
+    func transferToBucket(bucketID: UUID, amountCents: Int64, name: String = "", date: Date) {
         guard let bucket = bucket(bucketID) else { return }
-        data.transactions.append(CashTransaction(kind: .bucketTransfer, amountCents: -amountCents, date: date, periodID: period(for: date)?.id, title: bucket.name, bucketID: bucketID))
+        data.transactions.append(CashTransaction(kind: .bucketTransfer, amountCents: -amountCents, date: date, periodID: period(for: date)?.id, title: bucket.name, source: name, bucketID: bucketID))
         resettle(bucketID)
         persist()
     }
@@ -255,6 +270,7 @@ final class LedgerStore: ObservableObject {
         var moved = scoop
         moved.bucketID = bucketID
         if let new = bucketIndex(bucketID) {
+            noteSpending(at: new)
             data.buckets[new].scoops.append(moved)
         } else {
             // Scoops that started out as everyday keep their original pay period.
@@ -263,6 +279,12 @@ final class LedgerStore: ObservableObject {
         }
         resettle(oldBucketID)
         resettle(bucketID)
+        persist()
+    }
+    /// Starts spending before the goal is reached, or goes back to saving.
+    func setStartedSpending(_ id: UUID, _ started: Bool) {
+        guard let index = bucketIndex(id) else { return }
+        data.buckets[index].startedSpending = started ? true : nil
         persist()
     }
     /// Finishes a bucket, or changes the choices made when it was finished.
@@ -294,6 +316,11 @@ final class LedgerStore: ObservableObject {
     }
 
     private func bucketIndex(_ id: UUID?) -> Int? { id.flatMap { id in data.buckets.firstIndex { $0.id == id } } }
+    /// Scoops while saving don't end saving. One after the goal is reached does, so later changes can't undo it.
+    private func noteSpending(at index: Int) {
+        let bucket = data.buckets[index]
+        if bucket.goalCents != nil, !bucket.isFinished, !isSaving(bucket) { data.buckets[index].startedSpending = true }
+    }
     private func updateInBucket(_ transaction: CashTransaction) -> Bool {
         guard let bucket = bucketIndex(transaction.bucketID) else { return false }
         if let index = data.buckets[bucket].scoops.firstIndex(where: { $0.id == transaction.id }) { data.buckets[bucket].scoops[index] = transaction }
@@ -373,6 +400,8 @@ struct LedgerBackup {
 
         let dates = allTransactions.map(\.date) + ledger.buckets.map(\.createdAt) + ledger.buckets.compactMap(\.finishedAt) + ledger.periods.map(\.startDate) + ledger.periods.compactMap(\.endDate)
         guard dates.allSatisfy({ $0 >= .distantPast && $0 <= .distantFuture }) else { return false }
+
+        guard ledger.buckets.allSatisfy({ bucket in bucket.goalCents.map { $0 > 0 && $0 <= Bucket.maximumGoalCents } ?? true }) else { return false }
 
         // Only adjustments and transfers can be negative; other kinds get their sign from the kind.
         guard allTransactions.allSatisfy({ $0.kind == .balanceAdjustment || $0.kind == .bucketTransfer || $0.amountCents >= 0 }) else { return false }

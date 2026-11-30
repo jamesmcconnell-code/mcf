@@ -23,13 +23,14 @@ With Scoops, you can:
 - View the running balance and pay-period totals based on your entries
 - Review past pay periods and spending by category
 - Track separately budgeted money, such as a trip, in a bucket that stays out of your paycheck totals
+- Save toward a goal over time, from available cash or elsewhere, then spend from the same bucket
 - See category spending with or without buckets
 - Export a JSON ledger backup and import it again later
 - Optionally lock the app with Face ID, Touch ID, or your device passcode
 
 Your ledger is stored on your device. Scoops does not connect to financial accounts or send your ledger to the developer or a third-party server. If you export a backup, you choose where it is saved or shared.
 
-One bucket is included for free. An optional one-time purchase unlocks unlimited buckets.
+One bucket is included for free. Scoops Plus, an optional one-time purchase, unlocks unlimited buckets.
 
 Scoops is a manual record-keeping and arithmetic tool. It does not provide financial, tax, investment, or legal advice, or recommend financial decisions.
 
@@ -37,7 +38,7 @@ Scoops is a manual record-keeping and arithmetic tool. It does not provide finan
 
 ## App Review notes draft
 
-Scoops is an offline, manually entered cash-flow ledger. It has no account sign-in, bank connection, money-transfer feature, lending, investing, or financial advice. “Bucket transfers” are bookkeeping entries only; no real money moves. The only purchase is one optional non-consumable, Unlimited Buckets (`com.mcf.scoops.unlimitedbuckets`), sold through Apple In-App Purchase. No demo credentials are required.
+Scoops is an offline, manually entered cash-flow ledger. It has no account sign-in, bank connection, money-transfer feature, lending, investing, or financial advice. “Bucket transfers” are bookkeeping entries only; no real money moves. The only purchase is one optional non-consumable, Scoops Plus (`com.mcf.scoops.plus`), sold through Apple In-App Purchase. No demo credentials are required.
 
 To review the main flow:
 
@@ -46,27 +47,28 @@ To review the main flow:
 3. Tap **Add a scoop**, choose a category, and save an amount.
 4. Open **Periods** to review the period, or **Scoops** to review category spending.
 5. In **Settings**, review the privacy information, export or import a backup, or enable the optional app lock.
-6. On Overview, tap **Buckets**, create a bucket, and add a scoop to it. The first bucket is free.
-7. Return to **Buckets** and tap **+** again to see the Unlimited Buckets purchase. **Restore Purchases** is there and in **Settings**.
+6. On Overview, tap **Buckets**, create a bucket, and add a scoop to it. Turn on **Save toward a goal** to fill a bucket over time. The first bucket is free.
+7. Return to **Buckets** and tap **+** again to see the Scoops Plus purchase. **Restore Purchases** is there and in **Settings**.
 
 The app lock uses Apple LocalAuthentication. If testing in Simulator, Face ID/passcode behavior may depend on the simulator’s authentication setup. The core ledger flow does not require app lock.
 
 ## What’s New in 1.2
 
 - Buckets: track money you’ve budgeted separately, like a trip, without counting it against your paycheck.
+- Save toward a goal: fill a bucket over time, then spend from it.
 - See category spending for everyday scoops, buckets, or both.
-- Your first bucket is free. Unlock unlimited buckets with a one-time purchase.
+- Your first bucket is free. Scoops Plus unlocks unlimited buckets with a one-time purchase.
 
 ## In-app purchase
 
 - Type: Non-Consumable
-- Reference name: Unlimited Buckets
-- Product ID: `com.mcf.scoops.unlimitedbuckets`
+- Reference name: Scoops Plus
+- Product ID: `com.mcf.scoops.plus`
 - Price: $1.99 (USD)
 - Family Sharing: Off
-- Display name: Unlimited Buckets
+- Display name: Scoops Plus
 - Description: Create as many buckets as you like.
-- Review screenshot: the Unlimited Buckets screen
+- Review screenshot: the Scoops Plus screen
 
 ## Details still needed in App Store Connect
 

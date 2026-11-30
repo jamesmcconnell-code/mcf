@@ -7,10 +7,10 @@
       "familyShareable" : false,
       "internalID" : "6700000001",
       "localizations" : [
-        { "description" : "Create as many buckets as you like.", "displayName" : "Unlimited Buckets", "locale" : "en_US" }
+        { "description" : "Create as many buckets as you like.", "displayName" : "Scoops Plus", "locale" : "en_US" }
       ],
-      "productID" : "com.mcf.scoops.unlimitedbuckets",
-      "referenceName" : "Unlimited Buckets",
+      "productID" : "com.mcf.scoops.plus",
+      "referenceName" : "Scoops Plus",
       "type" : "NonConsumable"
     }
   ],

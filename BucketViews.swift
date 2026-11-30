@@ -25,11 +25,10 @@ struct BucketsCard: View {
         .accessibilityIdentifier("bucketsCard")
     }
     private var subtitle: String {
-        switch ledger.openBuckets.count {
-        case 0: "Budget separately for trips and more"
-        case 1: "1 open, separate from available cash"
-        default: "\(ledger.openBuckets.count) open, separate from available cash"
-        }
+        let saving = ledger.savingBuckets.count
+        let open = ledger.openBuckets.count
+        if open == 0 { return "Budget or save for trips and more" }
+        return saving == 0 ? "\(open) open, separate from available cash" : "\(open) open, \(saving) still saving"
     }
 }
 
@@ -40,11 +39,12 @@ struct BucketsView: View {
     @State private var showPaywall = false
     var body: some View {
         List {
-            if ledger.data.buckets.isEmpty { ContentUnavailableView("No buckets", systemImage: "tray", description: Text("Create a bucket to track money you’ve budgeted separately, such as a trip.")) }
-            if !ledger.openBuckets.isEmpty { Section("Open") { ForEach(ledger.openBuckets) { row($0) } } }
+            if ledger.data.buckets.isEmpty { ContentUnavailableView("No buckets", systemImage: "tray", description: Text("Create a bucket for money you’ve budgeted separately, such as a trip, or to save toward a goal.")) }
+            if !ledger.savingBuckets.isEmpty { Section("Saving") { ForEach(ledger.savingBuckets) { row($0) } } }
+            if !ledger.spendingBuckets.isEmpty { Section("Ready to spend") { ForEach(ledger.spendingBuckets) { row($0) } } }
             if !ledger.finishedBuckets.isEmpty { Section("Finished") { ForEach(ledger.finishedBuckets) { row($0) } } }
             if !purchases.isUnlocked {
-                Section { } footer: { Text("One bucket is included for free, whether it’s open or finished. A one-time purchase unlocks unlimited buckets.") }
+                Section { } footer: { Text("One bucket is included for free, whether it’s open or finished. Scoops Plus unlocks unlimited buckets with a one-time purchase.") }
             }
         }
         .navigationTitle("Buckets")
@@ -55,7 +55,7 @@ struct BucketsView: View {
             }
         }
         .sheet(isPresented: $showNew) { BucketEditorView() }
-        .sheet(isPresented: $showPaywall) { BucketsPaywallView() }
+        .sheet(isPresented: $showPaywall) { PlusPaywallView() }
     }
     private func row(_ bucket: Bucket) -> some View {
         let summary = ledger.summary(of: bucket)
@@ -64,20 +64,29 @@ struct BucketsView: View {
                 Image(systemName: bucket.icon).foregroundStyle(navy).frame(width: 34)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(bucket.name).font(.headline)
-                    BucketProgress(summary: summary)
-                    Text("\(Money.string(summary.spentCents, currency: ledger.data.currencyCode)) of \(Money.string(summary.fundedCents, currency: ledger.data.currencyCode)) spent").font(.caption).foregroundStyle(.secondary)
+                    BucketProgress(summary: summary, savingGoalCents: ledger.isSaving(bucket) ? bucket.goalCents : nil)
+                    Text(detail(bucket, summary)).font(.caption).foregroundStyle(.secondary)
                 }
             }.padding(.vertical, 4)
         }
+    }
+    private func detail(_ bucket: Bucket, _ summary: BucketSummary) -> String {
+        func money(_ cents: Int64) -> String { Money.string(cents, currency: ledger.data.currencyCode) }
+        guard let goal = bucket.goalCents, ledger.isSaving(bucket) else { return "\(money(summary.spentCents)) of \(money(summary.fundedCents)) spent" }
+        let saved = "\(money(summary.fundedCents)) of \(money(goal)) saved"
+        return summary.spentCents > 0 ? "\(saved), \(money(summary.spentCents)) spent" : saved
     }
 }
 
 struct BucketProgress: View {
     let summary: BucketSummary
+    /// Shows progress toward this goal instead of spending.
+    var savingGoalCents: Int64? = nil
     var body: some View {
         ProgressView(value: fraction).tint(summary.overageCents > 0 ? .red : gold).accessibilityHidden(true)
     }
     private var fraction: Double {
+        if let savingGoalCents { return min(1, max(0, Double(summary.fundedCents) / Double(savingGoalCents))) }
         guard summary.fundedCents > 0 else { return summary.spentCents > 0 ? 1 : 0 }
         return min(1, max(0, Double(summary.spentCents) / Double(summary.fundedCents)))
     }
@@ -102,6 +111,7 @@ struct BucketDetailView: View {
 
     private func content(_ bucket: Bucket) -> some View {
         let summary = ledger.summary(of: bucket)
+        let isSaving = ledger.isSaving(bucket)
         let spending = ledger.data.categories.compactMap { category -> CategorySpend? in
             let amount = bucket.scoops.filter { $0.categoryID == category.id }.reduce(Int64(0)) { $0 + $1.amountCents }
             return amount > 0 ? CategorySpend(category: category, amountCents: amount) : nil
@@ -111,22 +121,44 @@ struct BucketDetailView: View {
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(summary.overageCents > 0 ? "OVER BY" : bucket.isFinished ? "LEFT OVER" : "REMAINING").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                    Text(money(summary.overageCents > 0 ? summary.overageCents : summary.remainingCents)).font(.system(.largeTitle, design: .rounded).bold()).foregroundStyle(summary.overageCents > 0 ? .red : .primary).accessibilityIdentifier("bucketRemaining")
-                    BucketProgress(summary: summary)
+                    if isSaving, let goal = bucket.goalCents {
+                        Text("SAVED").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                        Text(money(summary.fundedCents)).font(.system(.largeTitle, design: .rounded).bold()).accessibilityIdentifier("bucketSaved")
+                        BucketProgress(summary: summary, savingGoalCents: goal)
+                        Text("\(money(goal - summary.fundedCents)) to go of \(money(goal))").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(summary.overageCents > 0 ? "OVER BY" : bucket.isFinished ? "LEFT OVER" : "REMAINING").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                        Text(money(summary.overageCents > 0 ? summary.overageCents : summary.remainingCents)).font(.system(.largeTitle, design: .rounded).bold()).foregroundStyle(summary.overageCents > 0 ? .red : .primary).accessibilityIdentifier("bucketRemaining")
+                        BucketProgress(summary: summary)
+                        if !bucket.isFinished, bucket.startedSpending != true, bucket.goalCents != nil { Label("Goal reached. Ready to spend.", systemImage: "checkmark.seal.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.green) }
+                    }
                 }.padding(.vertical, 4)
+                if !isSaving, let goal = bucket.goalCents { LabeledContent("Saved", value: "\(money(summary.fundedCents)) of \(money(goal))") }
                 LabeledContent("From available cash", value: money(summary.fromAvailableCents))
                 LabeledContent("From elsewhere", value: money(summary.fromElsewhereCents))
                 LabeledContent("Scoops out", value: money(summary.spentCents))
+                if isSaving && summary.spentCents > 0 {
+                    LabeledContent(summary.overageCents > 0 ? "Over by" : "Remaining", value: money(summary.overageCents > 0 ? summary.overageCents : summary.remainingCents)).foregroundStyle(summary.overageCents > 0 ? .red : .primary)
+                }
             }
             Section {
+                if isSaving {
+                    if let last = ledger.lastContribution(to: bucket) {
+                        Button { funding = .again(last) } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Repeat last contribution")
+                                    Text("\(money(abs(last.amountCents))) · \(contributionName(last))").font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: { Image(systemName: "repeat") }
+                        }
+                    }
+                    fundingMenu(bucket, summary, title: "Add money")
+                }
                 Button { showScoop = true } label: { Label("Add a scoop", systemImage: "minus.circle") }
-                Menu {
-                    Button("From available cash") { funding = .fromAvailable }
-                    Button("From elsewhere") { funding = .fromElsewhere }
-                    if !bucket.isFinished && min(summary.remainingCents, summary.fromAvailableCents) > 0 { Button("Return money to available cash") { funding = .toAvailable } }
-                } label: { Label("Change funding", systemImage: "plus.circle") }
-            }
+                if isSaving { Button { ledger.setStartedSpending(bucketID, true) } label: { Label("Start spending now", systemImage: "lock.open") } }
+                else { fundingMenu(bucket, summary, title: "Change funding") }
+            } footer: { if isSaving { Text("You can spend before reaching your goal. Scoops don’t lower your saved amount.") } }
             if bucket.isFinished { finishedSection(bucket, summary, transfers) }
             if !spending.isEmpty {
                 Section("Scoops by category") {
@@ -148,7 +180,8 @@ struct BucketDetailView: View {
                         Text(money(row.kind == .bucketTransfer ? -row.amountCents : row.amountCents)).monospacedDigit()
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(row.kind == .income ? row.title : row.amountCents < 0 ? "From available cash" : "Returned to available cash")
+                            Text(contributionName(row))
+                            if row.kind == .bucketTransfer, !row.source.isEmpty { Text(row.amountCents < 0 ? "From available cash" : "Returned to available cash").font(.caption).foregroundStyle(.secondary) }
                             Text(row.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -161,7 +194,8 @@ struct BucketDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { showEditor = true } label: { Label("Edit name and icon", systemImage: "pencil") }
+                    Button { showEditor = true } label: { Label("Edit bucket", systemImage: "pencil") }
+                    if !bucket.isFinished, bucket.startedSpending == true, let goal = bucket.goalCents, summary.fundedCents < goal { Button { ledger.setStartedSpending(bucketID, false) } label: { Label("Resume saving", systemImage: "target") } }
                     if bucket.isFinished { Button { ledger.reopenBucket(bucketID) } label: { Label("Reopen bucket", systemImage: "arrow.uturn.backward") } }
                     else { Button { showFinish = true } label: { Label("Finish bucket", systemImage: "checkmark.circle") } }
                     Button("Delete bucket", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -180,8 +214,21 @@ struct BucketDetailView: View {
         } message: {
             let change = ledger.availableChangeIfDeleted(bucket)
             let cash = change == 0 ? "Available cash won’t change." : "Available cash will go from \(money(ledger.balanceCents)) to \(money(ledger.balanceCents + change))."
-            Text("This permanently removes the bucket, its scoops, and its funding. \(cash)")
+            Text("This permanently removes the bucket, its scoops, and its funding, including from past pay periods. \(cash)\(bucket.isFinished ? "" : " To keep the history, finish the bucket instead.")")
         }
+    }
+
+    private func contributionName(_ row: CashTransaction) -> String {
+        if row.kind == .income { return row.title }
+        if !row.source.isEmpty { return row.source }
+        return row.amountCents < 0 ? "From available cash" : "Returned to available cash"
+    }
+    private func fundingMenu(_ bucket: Bucket, _ summary: BucketSummary, title: String) -> some View {
+        Menu {
+            Button("From available cash") { funding = .fromAvailable }
+            Button("From elsewhere") { funding = .fromElsewhere }
+            if !bucket.isFinished && min(summary.remainingCents, summary.fromAvailableCents) > 0 { Button("Return money to available cash") { funding = .toAvailable } }
+        } label: { Label(title, systemImage: "plus.circle") }
     }
 
     private func finishedSection(_ bucket: Bucket, _ summary: BucketSummary, _ transfers: [CashTransaction]) -> some View {
@@ -205,6 +252,9 @@ struct BucketEditorView: View {
     var existing: Bucket? = nil
     @State private var name = ""
     @State private var icon = "airplane"
+    @State private var hasGoal = false
+    @State private var goal = ""
+    @State private var confirmNegative = false
     @State private var amount = ""
     @State private var fromAvailable = true
     @State private var source = ""
@@ -214,6 +264,10 @@ struct BucketEditorView: View {
         NavigationStack {
             Form {
                 Section { TextField("Bucket name (for example, Beach trip)", text: $name) }
+                Section {
+                    Toggle("Save toward a goal", isOn: $hasGoal)
+                    if hasGoal { HStack { Text("Goal"); Spacer(); TextField("0.00", text: $goal).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.title3.weight(.semibold)).accessibilityIdentifier("bucketGoal") } }
+                } footer: { Text(hasGoal ? "Add money over time. The bucket is ready to spend once it reaches the goal, and you can start sooner." : "Leave this off if the money is ready to spend.") }
                 Section("Icon") { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) { ForEach(Bucket.icons, id: \.self) { symbol in Button { icon = symbol } label: { Image(systemName: symbol).font(.title3).frame(width: 44, height: 44).foregroundStyle(icon == symbol ? .white : navy).background(icon == symbol ? navy : Color(hex: 0xF4EBD5), in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain) } }.padding(.vertical, 8) }
                 if existing == nil {
                     Section {
@@ -221,7 +275,7 @@ struct BucketEditorView: View {
                         Picker("Money comes from", selection: $fromAvailable) { Text("Available cash").tag(true); Text("Elsewhere").tag(false) }.pickerStyle(.segmented)
                         if !fromAvailable { TextField("Source (for example, Savings)", text: $source) }
                         DatePicker("Date", selection: $date, displayedComponents: .date)
-                    } header: { Text("Starting money") } footer: {
+                    } header: { Text(hasGoal ? "Starting money (optional)" : "Starting money") } footer: {
                         Text(fromAvailable ? "Available cash goes down by this amount. It doesn’t count as spending." : "Goes straight into the bucket. Available cash and your pay period don’t change.")
                     }
                 }
@@ -229,15 +283,25 @@ struct BucketEditorView: View {
             }
             .navigationTitle(existing == nil ? "New bucket" : "Edit bucket")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.fontWeight(.semibold) } }
-            .onAppear { if let existing { name = existing.name; icon = existing.icon } }
+            .onAppear { if let existing { name = existing.name; icon = existing.icon; hasGoal = existing.goalCents != nil; goal = existing.goalCents.map(Money.input) ?? "" } }
+            .alert("Take available cash below zero?", isPresented: $confirmNegative) {
+                Button("Add anyway") { save(allowingNegative: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Available cash will go to \(Money.string(ledger.balanceCents - (Money.cents(from: amount) ?? 0), currency: ledger.data.currencyCode)).") }
         }
     }
-    private func save() {
+    private func save(allowingNegative: Bool = false) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { error = "Enter a bucket name."; return }
-        if let existing { ledger.updateBucket(existing.id, name: trimmed, icon: icon); dismiss(); return }
+        var goalCents: Int64?
+        if hasGoal {
+            guard let cents = Money.cents(from: goal), cents > 0, cents <= Bucket.maximumGoalCents else { error = "Enter a goal greater than zero."; return }
+            goalCents = cents
+        }
+        if let existing { ledger.updateBucket(existing.id, name: trimmed, icon: icon, goalCents: goalCents); dismiss(); return }
         guard let cents = amount.isEmpty ? 0 : Money.cents(from: amount), cents >= 0 else { error = "Enter a valid amount, or leave it blank and add money later."; return }
-        let id = ledger.addBucket(name: trimmed, icon: icon)
+        if fromAvailable, cents > 0, ledger.balanceCents - cents < 0, !allowingNegative { confirmNegative = true; return }
+        let id = ledger.addBucket(name: trimmed, icon: icon, goalCents: goalCents)
         if cents > 0 {
             if fromAvailable { ledger.transferToBucket(bucketID: id, amountCents: cents, date: date) }
             else { ledger.addBucketDeposit(bucketID: id, amountCents: cents, source: source, date: date) }
@@ -248,12 +312,15 @@ struct BucketEditorView: View {
 
 enum BucketFundingMode: Identifiable {
     case fromAvailable, fromElsewhere, toAvailable, edit(CashTransaction)
+    /// A new contribution filled in from an earlier one.
+    case again(CashTransaction)
     var id: String {
         switch self {
         case .fromAvailable: "fromAvailable"
         case .fromElsewhere: "fromElsewhere"
         case .toAvailable: "toAvailable"
         case .edit(let transaction): transaction.id.uuidString
+        case .again(let transaction): "again-\(transaction.id.uuidString)"
         }
     }
 }
@@ -267,14 +334,17 @@ struct BucketFundingForm: View {
     @State private var source = ""
     @State private var date = Date()
     @State private var error: String?
+    @State private var confirmNegative = false
     private var existing: CashTransaction? { if case .edit(let transaction) = mode { transaction } else { nil } }
     private var isDeposit: Bool {
         switch mode {
         case .fromElsewhere: true
-        case .edit(let transaction): transaction.kind == .income
+        case .edit(let transaction), .again(let transaction): transaction.kind == .income
         default: false
         }
     }
+    /// The entry to fill the form in from.
+    private var template: CashTransaction? { if case .again(let transaction) = mode { transaction } else { existing } }
     private var isReturn: Bool {
         switch mode {
         case .toAvailable: true
@@ -287,17 +357,21 @@ struct BucketFundingForm: View {
             Form {
                 Section {
                     HStack { Text("Amount"); Spacer(); TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.title3.weight(.semibold)).accessibilityIdentifier("fundingAmount") }
-                    if isDeposit { TextField("Source (for example, Savings)", text: $source) }
+                    TextField(isDeposit ? "Source (for example, Savings)" : isReturn ? "Name (optional)" : "Name (for example, Biweekly savings)", text: $source)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                 } footer: { Text(isDeposit ? "Goes straight into the bucket. Available cash doesn’t change." : isReturn ? "Moves money from the bucket back to available cash." : "Moves money out of available cash. It doesn’t count as spending.") }
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle(isDeposit ? "From elsewhere" : isReturn ? "Return money" : "From available cash")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.fontWeight(.semibold) } }
-            .onAppear { if let existing { amount = Money.input(abs(existing.amountCents)); source = existing.source; date = existing.date } }
+            .onAppear { if let template { amount = Money.input(abs(template.amountCents)); source = template.source }; if let existing { date = existing.date } }
+            .alert("Take available cash below zero?", isPresented: $confirmNegative) {
+                Button("Add anyway") { save(allowingNegative: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Available cash will go to \(Money.string(ledger.balanceCents - (Money.cents(from: amount) ?? 0) - (existing?.amountCents ?? 0), currency: ledger.data.currencyCode)).") }
         }
     }
-    private func save() {
+    private func save(allowingNegative: Bool = false) {
         guard let cents = Money.cents(from: amount), cents > 0 else { error = "Enter an amount greater than zero."; return }
         guard let bucket = ledger.bucket(bucketID) else { dismiss(); return }
         if isDeposit {
@@ -323,12 +397,16 @@ struct BucketFundingForm: View {
             error = "More than this has already been returned to available cash."
             return
         }
+        // A finished bucket settles back up with available cash, so only open ones can lower it.
+        if !bucket.isFinished, into > previous, ledger.balanceCents - (into - previous) < 0, !allowingNegative { confirmNegative = true; return }
+        let name = source.trimmingCharacters(in: .whitespacesAndNewlines)
         if var transfer = existing {
             transfer.amountCents = -into
+            transfer.source = name
             transfer.date = date
             transfer.periodID = ledger.period(for: date)?.id
             ledger.update(transfer)
-        } else { ledger.transferToBucket(bucketID: bucketID, amountCents: into, date: date) }
+        } else { ledger.transferToBucket(bucketID: bucketID, amountCents: into, name: name, date: date) }
         dismiss()
     }
 }
@@ -347,7 +425,7 @@ struct FinishBucketView: View {
                     Section {
                         LabeledContent("Scoops out", value: money(summary.spentCents))
                         if summary.availableLeftoverCents > 0 { LabeledContent("Returns to available cash", value: money(summary.availableLeftoverCents)) }
-                        if summary.remainingCents == 0 { Text("Everything in this bucket was spent.").foregroundStyle(.secondary) }
+                        if summary.remainingCents == 0 { Text(summary.fundedCents == 0 ? "This bucket is empty." : "Everything in this bucket was spent.").foregroundStyle(.secondary) }
                     } footer: { if summary.availableLeftoverCents > 0 { Text("Leftover money that came from available cash goes back automatically.") } }
                     if summary.outsideLeftoverCents > 0 {
                         Section("\(money(summary.outsideLeftoverCents)) left from elsewhere") {
@@ -372,7 +450,7 @@ struct FinishBucketView: View {
     private func money(_ cents: Int64) -> String { Money.string(cents, currency: ledger.data.currencyCode) }
 }
 
-struct BucketsPaywallView: View {
+struct PlusPaywallView: View {
     @EnvironmentObject private var purchases: PurchaseManager
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -380,10 +458,11 @@ struct BucketsPaywallView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     Image(systemName: "tray.full.fill").font(.system(size: 40)).foregroundStyle(gold).frame(width: 92, height: 92).background(Color(hex: 0xF4EBD5), in: Circle())
-                    Text("Unlimited Buckets").font(.title.bold())
-                    Text("Your first bucket is free. Unlock as many more as you need with one purchase.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text("Scoops Plus").font(.title.bold())
+                    Text("Your first bucket is free. Scoops Plus unlocks unlimited buckets with one purchase.").foregroundStyle(.secondary).multilineTextAlignment(.center)
                     VStack(alignment: .leading, spacing: 12) {
                         Label("A bucket for every trip, event, or project", systemImage: "airplane")
+                        Label("As many savings goals as you like", systemImage: "target")
                         Label("Spending kept out of your paycheck totals", systemImage: "briefcase")
                         Label("Category reports with or without buckets", systemImage: "chart.pie")
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(.background, in: RoundedRectangle(cornerRadius: 18))

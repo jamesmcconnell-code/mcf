@@ -27,7 +27,7 @@ Add an expense, choose a category, and see the running balance update.
 Review pay periods, category totals, and past entries. Make a dated balance adjustment if your real-world balance needs a correction.
 
 **Set money aside in a bucket**  
-Budget for a trip or project separately, and keep its scoops out of your paycheck totals. Your first bucket is free.
+Budget for a trip or project separately, and keep its scoops out of your paycheck totals. Or set a goal and fill the bucket over time. Your first bucket is free.
 
 ### Your ledger, your numbers
 

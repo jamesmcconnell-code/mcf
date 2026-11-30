@@ -21,7 +21,7 @@ iOS device backups may include app data according to your device backup settings
 
 ## Purchases
 
-Unlimited Buckets is an optional one-time purchase handled by Apple. The app asks the App Store whether you have bought it. Payment details go to Apple, not to the developer, and your ledger is not part of the purchase.
+Scoops Plus is an optional one-time purchase handled by Apple. The app asks the App Store whether you have bought it. Payment details go to Apple, not to the developer, and your ledger is not part of the purchase.
 
 ## Security
 

@@ -17,9 +17,10 @@
 ## Needed for 1.2 (Buckets)
 
 - [ ] Accept the Paid Apps agreement and complete tax and banking details.
-- [ ] Create the Unlimited Buckets non-consumable in App Store Connect with Family Sharing off, and attach it to version 1.2.
+- [ ] Create the Scoops Plus non-consumable (`com.mcf.scoops.plus`) in App Store Connect with Family Sharing off, and attach it to version 1.2.
 - [ ] Run the unit tests in Xcode, including the purchase test.
 - [ ] Test purchase, cancel, restore, and a fresh install with a sandbox account on a physical iPhone.
+- [ ] Upload build 4 or later. Build 3 has the old product ID.
 - [ ] Test updating from 1.1 with existing data.
 - [ ] Publish the updated privacy policy.
 

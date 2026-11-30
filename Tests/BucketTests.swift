@@ -187,13 +187,121 @@ final class BucketTests: XCTestCase {
         rejects { data in for index in data.transactions.indices where data.transactions[index].kind == .bucketTransfer { data.transactions[index].isSettlement = true } }
     }
 
+    // MARK: Savings goals
+
+    private func makeGoal(_ goal: Int64 = 120_000) -> UUID { store.addBucket(name: "Bike", icon: "star.fill", goalCents: goal) }
+    private func isSaving(_ id: UUID) -> Bool { store.isSaving(store.bucket(id)!) }
+    private func contribute(_ id: UUID, _ cents: Int64, name: String = "") { store.transferToBucket(bucketID: id, amountCents: cents, name: name, date: now) }
+
+    func testContributionsFillTheGoalWithoutCountingAsSpending() {
+        let id = makeGoal()
+        contribute(id, 70_000, name: "Biweekly savings")
+        XCTAssertTrue(isSaving(id))
+        XCTAssertEqual(store.balanceCents, 530_000)
+        XCTAssertEqual(store.currentExpensesCents, 0)
+        XCTAssertTrue(store.expenses(scope: .all, allHistory: true).isEmpty)
+        store.addBucketDeposit(bucketID: id, amountCents: 50_000, source: "Gift", date: now)
+        XCTAssertFalse(isSaving(id))
+        XCTAssertEqual(store.balanceCents, 530_000)
+        store.addBucketScoop(bucketID: id, amountCents: 120_000, categoryID: food, title: "Bike", date: now)
+        XCTAssertEqual(store.expenses(scope: .all, allHistory: true).map(\.amountCents), [120_000])
+    }
+    func testSpendingEarlyKeepsSavingProgress() {
+        let id = makeGoal()
+        contribute(id, 45_000)
+        store.addBucketScoop(bucketID: id, amountCents: 6_000, categoryID: food, title: "Helmet", date: now)
+        XCTAssertTrue(isSaving(id))
+        XCTAssertEqual(store.summary(of: store.bucket(id)!).fundedCents, 45_000)
+        XCTAssertEqual(remaining(id), 39_000)
+    }
+    func testDroppingBelowTheGoalResumesSavingUntilSpendingStarts() {
+        let id = makeGoal()
+        contribute(id, 125_000)
+        XCTAssertFalse(isSaving(id))
+        store.transferToBucket(bucketID: id, amountCents: -10_000, date: now)
+        XCTAssertTrue(isSaving(id))
+        contribute(id, 10_000)
+        store.updateBucket(id, name: "Bike", icon: "star.fill", goalCents: 200_000)
+        XCTAssertTrue(isSaving(id))
+        store.updateBucket(id, name: "Bike", icon: "star.fill", goalCents: 125_000)
+        store.addBucketScoop(bucketID: id, amountCents: 1, categoryID: food, title: "", date: now)
+        store.updateBucket(id, name: "Bike", icon: "star.fill", goalCents: 200_000)
+        XCTAssertFalse(isSaving(id))
+    }
+    func testMovingAScoopInAfterTheGoalStartsSpending() {
+        let id = makeGoal(100)
+        contribute(id, 100)
+        store.addExpense(amountCents: 10, categoryID: food, title: "", date: now)
+        store.moveScoop(store.data.transactions.first { $0.kind == .expense }!, toBucket: id)
+        XCTAssertEqual(store.bucket(id)!.startedSpending, true)
+    }
+    func testStartingEarlyAndResuming() {
+        let id = makeGoal()
+        store.setStartedSpending(id, true)
+        XCTAssertFalse(isSaving(id))
+        store.setStartedSpending(id, false)
+        XCTAssertTrue(isSaving(id))
+    }
+    func testAddingAndRemovingAGoalLater() {
+        let id = makeBucket(elsewhere: 100, spent: 10)
+        XCTAssertFalse(isSaving(id))
+        store.updateBucket(id, name: "Trip", icon: "airplane", goalCents: 200)
+        XCTAssertTrue(isSaving(id))
+        store.setStartedSpending(id, true)
+        store.updateBucket(id, name: "Trip", icon: "airplane", goalCents: nil)
+        XCTAssertFalse(isSaving(id))
+        XCTAssertNil(store.bucket(id)!.startedSpending)
+    }
+    func testGivingUpOnAGoal() {
+        let finished = makeGoal()
+        contribute(finished, 45_000)
+        finish(finished)
+        XCTAssertEqual(store.balanceCents, 600_000)
+        XCTAssertFalse(isSaving(finished))
+        XCTAssertEqual(store.bucketTransfers(finished).count, 2)
+        store.deleteBucket(finished)
+        XCTAssertEqual(store.balanceCents, 600_000)
+    }
+    func testLastContributionIgnoresReturnsAndSettlements() {
+        let id = makeGoal()
+        XCTAssertNil(store.lastContribution(to: store.bucket(id)!))
+        store.addBucketDeposit(bucketID: id, amountCents: 5_000, source: "Gift", date: now.addingTimeInterval(-86_400))
+        contribute(id, 7_500, name: "Biweekly savings")
+        store.transferToBucket(bucketID: id, amountCents: -500, date: now.addingTimeInterval(60))
+        let last = store.lastContribution(to: store.bucket(id)!)
+        XCTAssertEqual(last?.source, "Biweekly savings")
+        XCTAssertEqual(last?.amountCents, -7_500)
+    }
+    func testGoalBackups() throws {
+        let id = makeGoal()
+        contribute(id, 45_000, name: "Biweekly savings")
+        store.setStartedSpending(id, true)
+        let backup = try LedgerBackup(json: JSONEncoder().encode(store.data))
+        XCTAssertEqual(backup.data.buckets, store.data.buckets)
+        XCTAssertEqual(backup.data.transactions, store.data.transactions)
+        for goal in [0, -1, Int64.max] {
+            var data = store.data
+            data.buckets[0].goalCents = goal
+            XCTAssertThrowsError(try LedgerBackup(json: JSONEncoder().encode(data)))
+        }
+    }
+    func testBucketsSavedBeforeGoalsStillLoad() throws {
+        let id = makeBucket(available: 100)
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.data)) as! [String: Any]
+        var buckets = json["buckets"] as! [[String: Any]]
+        buckets[0]["goalCents"] = nil
+        buckets[0]["startedSpending"] = nil
+        json["buckets"] = buckets
+        XCTAssertEqual(try LedgerBackup(json: JSONSerialization.data(withJSONObject: json)).data.buckets.map(\.id), [id])
+    }
+
     // MARK: Purchases
 
     func testStoreKitConfigurationMatchesTheApp() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Unlimited", withExtension: "storekit"))
         let config = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let product = try XCTUnwrap((config["products"] as? [[String: Any]])?.first)
-        XCTAssertEqual(product["productID"] as? String, PurchaseManager.unlimitedBucketsID)
+        XCTAssertEqual(product["productID"] as? String, PurchaseManager.plusID)
         XCTAssertEqual(product["displayPrice"] as? String, "1.99")
         XCTAssertEqual(product["type"] as? String, "NonConsumable")
         XCTAssertEqual(product["familyShareable"] as? Bool, false)

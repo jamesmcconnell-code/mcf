@@ -39,6 +39,7 @@ struct CashTransaction: Codable, Identifiable, Hashable {
     var categoryID: UUID?
     var periodID: UUID?
     var title: String
+    /// Where income came from, or the optional name given to a bucket transfer.
     var source: String = ""
     /// Set on bucket transfers, and on the scoops and deposits stored inside a bucket.
     var bucketID: UUID? = nil
@@ -60,7 +61,12 @@ struct Bucket: Codable, Identifiable, Hashable {
     /// Choices made when finishing.
     var addsOutsideLeftover = false
     var coversOverage = false
+    /// The amount being saved up, for a bucket with a savings goal.
+    var goalCents: Int64? = nil
+    /// Ends saving for good: set by choosing to start spending, or by the first scoop after the goal is reached.
+    var startedSpending: Bool? = nil
     var isFinished: Bool { finishedAt != nil }
+    static let maximumGoalCents = Int64.max / 4
     static let icons = ["airplane", "suitcase.fill", "beach.umbrella.fill", "tent.fill", "car.fill", "gift.fill", "heart.fill", "house.fill", "hammer.fill", "graduationcap.fill", "party.popper.fill", "cart.fill", "pawprint.fill", "music.note", "star.fill"]
 }
 
