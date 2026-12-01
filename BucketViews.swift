@@ -228,7 +228,7 @@ struct BucketDetailView: View {
             Button("From available cash") { funding = .fromAvailable }
             Button("From elsewhere") { funding = .fromElsewhere }
             if !bucket.isFinished && min(summary.remainingCents, summary.fromAvailableCents) > 0 { Button("Return money to available cash") { funding = .toAvailable } }
-        } label: { Label(title, systemImage: "plus.circle") }
+        } label: { Label(title, systemImage: "plus.circle").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
     }
 
     private func finishedSection(_ bucket: Bucket, _ summary: BucketSummary, _ transfers: [CashTransaction]) -> some View {
@@ -263,6 +263,8 @@ struct BucketEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // At the top so it isn’t hidden below the form.
+                if let error { Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red).font(.subheadline) } }
                 Section { TextField("Bucket name (for example, Beach trip)", text: $name) }
                 Section {
                     Toggle("Save toward a goal", isOn: $hasGoal)
@@ -279,7 +281,6 @@ struct BucketEditorView: View {
                         Text(fromAvailable ? "Available cash goes down by this amount. It doesn’t count as spending." : "Goes straight into the bucket. Available cash and your pay period don’t change.")
                     }
                 }
-                if let error { Text(error).foregroundStyle(.red).font(.caption) }
             }
             .navigationTitle(existing == nil ? "New bucket" : "Edit bucket")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.fontWeight(.semibold) } }
