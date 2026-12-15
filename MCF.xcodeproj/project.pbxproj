@@ -18,6 +18,7 @@
 		A10000000000000000000010 /* BucketViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* BucketViews.swift */; };
 		A10000000000000000000011 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* PurchaseManager.swift */; };
 		B10000000000000000000001 /* BucketTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* BucketTests.swift */; };
+		B10000000000000000000010 /* CategoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000010 /* CategoryTests.swift */; };
 		B10000000000000000000002 /* Unlimited.storekit in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* Unlimited.storekit */; };
 /* End PBXBuildFile section */
 
@@ -36,6 +37,7 @@
 		A20000000000000000000011 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
 		A20000000000000000000012 /* Unlimited.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Unlimited.storekit; sourceTree = "<group>"; };
 		B20000000000000000000001 /* BucketTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BucketTests.swift; path = Tests/BucketTests.swift; sourceTree = "<group>"; };
+		B20000000000000000000010 /* CategoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CategoryTests.swift; path = Tests/CategoryTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000002 /* MCFTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MCFTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -66,6 +68,7 @@
 				A20000000000000000000011 /* PurchaseManager.swift */,
 				A20000000000000000000010 /* BucketViews.swift */,
 				B20000000000000000000001 /* BucketTests.swift */,
+				B20000000000000000000010 /* CategoryTests.swift */,
 				A30000000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -191,6 +194,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000000000000000000001 /* BucketTests.swift in Sources */,
+				B10000000000000000000010 /* CategoryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -220,12 +224,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 54RN572699;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -238,12 +242,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 54RN572699;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				PRODUCT_BUNDLE_IDENTIFIER = com.mcf.scoops;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;

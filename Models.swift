@@ -21,6 +21,11 @@ struct ExpenseCategory: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var name: String
     var icon: String
+    /// Set on a subcategory. Categories are at most two levels deep, so a parent never has a parent of its own.
+    /// Ledgers saved before version 1.3 have no subcategories.
+    var parentID: UUID? = nil
+    var isSubcategory: Bool { parentID != nil }
+    static let icons = ["house.fill", "basket.fill", "fork.knife", "car.fill", "bag.fill", "sparkles.tv.fill", "cross.case.fill", "bolt.fill", "repeat", "person.fill", "pawprint.fill", "book.fill", "gift.fill", "tag.fill", "ellipsis.circle.fill", "cup.and.saucer.fill", "cart.fill", "fuelpump.fill", "tram.fill", "tshirt.fill", "gamecontroller.fill", "dumbbell.fill", "pills.fill", "wifi", "phone.fill", "creditcard.fill", "graduationcap.fill", "airplane", "heart.fill", "leaf.fill"]
     static let defaults: [ExpenseCategory] = [
         .init(name: "Housing", icon: "house.fill"), .init(name: "Groceries", icon: "basket.fill"),
         .init(name: "Restaurants", icon: "fork.knife"), .init(name: "Transportation", icon: "car.fill"),
@@ -94,9 +99,13 @@ enum SpendingScope: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Spending in a top-level category, including its subcategories.
 struct CategorySpend: Identifiable {
     var category: ExpenseCategory
     var amountCents: Int64
+    /// The breakdown by subcategory, largest first. Scoops filed under the parent itself appear as a row for the parent.
+    /// Empty when the category has no subcategory spending.
+    var subcategories: [CategorySpend] = []
     var id: UUID { category.id }
 }
 

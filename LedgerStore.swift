@@ -126,22 +126,67 @@ final class LedgerStore: ObservableObject {
         }
         persist()
     }
-    func addCategory(name: String, icon: String) {
-        data.categories.append(ExpenseCategory(name: name, icon: icon))
+    /// Adds a category, or a subcategory when `parentID` names a top-level category.
+    @discardableResult
+    func addCategory(name: String, icon: String, parentID: UUID? = nil) -> UUID? {
+        guard canBeParent(parentID, of: nil) else { return nil }
+        let category = ExpenseCategory(name: name, icon: icon, parentID: parentID)
+        data.categories.append(category)
         persist()
+        return category.id
     }
     func updateCategory(_ category: ExpenseCategory) {
-        guard let index = data.categories.firstIndex(where: { $0.id == category.id }) else { return }
+        guard let index = data.categories.firstIndex(where: { $0.id == category.id }), canBeParent(category.parentID, of: category.id) else { return }
         data.categories[index] = category
         persist()
     }
+    /// Deletes a category and any subcategories, moving their scoops to `reassignTo`.
     func deleteCategory(_ category: ExpenseCategory, reassignTo: UUID) {
-        for index in data.transactions.indices where data.transactions[index].categoryID == category.id { data.transactions[index].categoryID = reassignTo }
+        let removed = categoryFamily(category.id)
+        guard !removed.contains(reassignTo), self.category(reassignTo) != nil else { return }
+        for index in data.transactions.indices where removed.contains(data.transactions[index].categoryID) { data.transactions[index].categoryID = reassignTo }
         for bucket in data.buckets.indices {
-            for index in data.buckets[bucket].scoops.indices where data.buckets[bucket].scoops[index].categoryID == category.id { data.buckets[bucket].scoops[index].categoryID = reassignTo }
+            for index in data.buckets[bucket].scoops.indices where removed.contains(data.buckets[bucket].scoops[index].categoryID) { data.buckets[bucket].scoops[index].categoryID = reassignTo }
         }
-        data.categories.removeAll { $0.id == category.id }
+        data.categories.removeAll { removed.contains($0.id) }
         persist()
+    }
+
+    // MARK: Category tree
+
+    var topLevelCategories: [ExpenseCategory] { data.categories.filter { $0.parentID == nil } }
+    /// Every category, each top-level one followed by its subcategories.
+    var orderedCategories: [ExpenseCategory] { topLevelCategories.flatMap { [$0] + subcategories(of: $0.id) } }
+    func category(_ id: UUID?) -> ExpenseCategory? { data.categories.first { $0.id == id } }
+    func subcategories(of id: UUID) -> [ExpenseCategory] { data.categories.filter { $0.parentID == id } }
+    /// The category and its subcategories, for filtering and deleting.
+    func categoryFamily(_ id: UUID) -> Set<UUID?> { Set([id] + subcategories(of: id).map(\.id)) }
+    /// The full name, such as "Groceries › Produce" for a subcategory.
+    func categoryPath(_ id: UUID?) -> String {
+        guard let category = category(id) else { return "Uncategorized" }
+        guard let parent = self.category(category.parentID) else { return category.name }
+        return "\(parent.name) › \(category.name)"
+    }
+    /// Whether `parentID` may hold the category `id` (nil for a new one). Only top-level categories can be parents,
+    /// and a category with subcategories can't become one.
+    func canBeParent(_ parentID: UUID?, of id: UUID?) -> Bool {
+        guard let parentID else { return true }
+        guard parentID != id, let parent = category(parentID), parent.parentID == nil else { return false }
+        return id.map { subcategories(of: $0).isEmpty } ?? true
+    }
+    /// Spending by top-level category, largest first, with subcategory spending rolled up into its parent.
+    /// Scoops whose category no longer exists are left out.
+    func spendByCategory(_ expenses: [CashTransaction]) -> [CategorySpend] {
+        var totals: [UUID: Int64] = [:]
+        for expense in expenses { if let id = expense.categoryID { totals[id, default: 0] += expense.amountCents } }
+        return topLevelCategories.compactMap { parent -> CategorySpend? in
+            let children = subcategories(of: parent.id).compactMap { child in totals[child.id].map { CategorySpend(category: child, amountCents: $0) } }
+            let own = totals[parent.id] ?? 0
+            let total = children.reduce(own) { $0 + $1.amountCents }
+            guard total > 0 else { return nil }
+            let breakdown = children.isEmpty ? [] : (children + (own > 0 ? [CategorySpend(category: parent, amountCents: own)] : []))
+            return CategorySpend(category: parent, amountCents: total, subcategories: breakdown.sorted { $0.amountCents > $1.amountCents })
+        }.sorted { $0.amountCents > $1.amountCents }
     }
     func resetAllData() {
         for url in setAsideURLs { try? FileManager.default.removeItem(at: url) }
@@ -389,6 +434,10 @@ struct LedgerBackup {
               isUnique(ledger.buckets.map(\.id)),
               isUnique(allTransactions.map(\.id)),
               isUnique(ledger.periods.map(\.id)) else { return false }
+
+        // A subcategory's parent must be a top-level category in the same ledger.
+        let topLevelIDs = Set(ledger.categories.filter { $0.parentID == nil }.map(\.id))
+        guard ledger.categories.allSatisfy({ $0.parentID.map(topLevelIDs.contains) ?? true }) else { return false }
 
         // Bucket money must belong to its bucket, and only bucket transfers link to one from the ledger.
         let bucketIDs = Set(ledger.buckets.map(\.id))

@@ -65,12 +65,7 @@ struct TransactionFormView: View {
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                 }
                 if isExpense {
-                    Section("Category") {
-                        Picker("Category", selection: $categoryID) {
-                            Text("Choose a category").tag(UUID?.none)
-                            ForEach(ledger.data.categories) { category in Label(category.name, systemImage: category.icon).tag(Optional(category.id)) }
-                        }
-                    }
+                    Section("Category") { CategoryPicker(selection: $categoryID) }
                     Section("Details") { TextField("Description or merchant", text: $title) }
                     if let existing { moveSection(existing) }
                 } else if isBalanceAdjustment {
@@ -170,29 +165,141 @@ struct NewPeriodView: View {
     private func save() { guard let cents = Money.cents(from: amount), cents > 0 else { error = "Enter a paycheck amount greater than zero."; return }; ledger.addPeriod(paycheckCents: cents, date: date, source: source.isEmpty ? "Paycheck" : source); dismiss() }
 }
 
+/// A grid of symbols to choose from. Each button needs the plain style: in a Form row, buttons with the
+/// default style all fire together, so tapping one icon would select whichever came last.
+struct IconGrid: View {
+    let icons: [String]
+    @Binding var selection: String
+    var body: some View {
+        // Keeps an icon that isn't offered any more, such as one from an older version, visible and selected.
+        let shown = icons.contains(selection) ? icons : [selection] + icons
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) {
+            ForEach(shown, id: \.self) { symbol in
+                Button { selection = symbol } label: {
+                    Image(systemName: symbol).font(.title3).frame(width: 44, height: 44)
+                        .foregroundStyle(selection == symbol ? .white : Color(hex: 0x14203D))
+                        .background(selection == symbol ? Color(hex: 0x14203D) : Color(hex: 0xF4EBD5), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(symbol)
+                .accessibilityAddTraits(selection == symbol ? .isSelected : [])
+            }
+        }.padding(.vertical, 8)
+    }
+}
+
+/// Chooses a category or subcategory for a scoop.
+struct CategoryPicker: View {
+    @EnvironmentObject private var ledger: LedgerStore
+    @Binding var selection: UUID?
+    var body: some View {
+        NavigationLink { CategoryPickerList(selection: $selection) } label: {
+            LabeledContent("Category") {
+                Text(ledger.category(selection) == nil ? "Choose a category" : ledger.categoryPath(selection))
+            }
+        }
+    }
+}
+
+private struct CategoryPickerList: View {
+    @EnvironmentObject private var ledger: LedgerStore
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selection: UUID?
+    var body: some View {
+        List {
+            ForEach(ledger.topLevelCategories) { parent in
+                row(parent)
+                ForEach(ledger.subcategories(of: parent.id)) { row($0) }
+            }
+        }
+        .navigationTitle("Category")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+    private func row(_ category: ExpenseCategory) -> some View {
+        Button { selection = category.id; dismiss() } label: {
+            HStack {
+                CategoryLabel(category: category)
+                Spacer()
+                if selection == category.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
+            }.contentShape(Rectangle())
+        }
+        .foregroundStyle(.primary)
+        .accessibilityAddTraits(selection == category.id ? .isSelected : [])
+    }
+}
+
+/// A category's name and icon, indented when it's a subcategory.
+struct CategoryLabel: View {
+    let category: ExpenseCategory
+    var body: some View {
+        Label(category.name, systemImage: category.icon)
+            .font(category.isSubcategory ? .subheadline : .body)
+            .padding(.leading, category.isSubcategory ? 28 : 0)
+    }
+}
+
 struct CategoryManagerView: View {
     @EnvironmentObject private var ledger: LedgerStore
     @Environment(\.dismiss) private var dismiss
     @State private var editing: ExpenseCategory?
-    @State private var showNew = false
+    @State private var newCategoryParent: NewCategory?
     @State private var categoryToDelete: ExpenseCategory?
+    /// The parent for a new category, or none for a top-level one.
+    private struct NewCategory: Identifiable { var parentID: UUID?; var id: String { parentID?.uuidString ?? "top" } }
     var body: some View {
         NavigationStack {
             List {
-                ForEach(ledger.data.categories) { category in
-                    Button { editing = category } label: { Label(category.name, systemImage: category.icon).foregroundStyle(.primary) }
-                        .swipeActions { Button(role: .destructive) { categoryToDelete = category } label: { Label("Delete", systemImage: "trash") } }
+                Section {
+                    ForEach(ledger.orderedCategories) { category in
+                        Button { editing = category } label: {
+                            HStack {
+                                CategoryLabel(category: category)
+                                Spacer()
+                                let count = ledger.subcategories(of: category.id).count
+                                if count > 0 { Text("\(count)").font(.caption).foregroundStyle(.secondary).accessibilityLabel("\(count) subcategories") }
+                            }.contentShape(Rectangle())
+                        }
+                        .foregroundStyle(.primary)
+                        .swipeActions {
+                            Button(role: .destructive) { categoryToDelete = category } label: { Label("Delete", systemImage: "trash") }
+                            if !category.isSubcategory { Button { newCategoryParent = NewCategory(parentID: category.id) } label: { Label("Add subcategory", systemImage: "plus") }.tint(Color(hex: 0x43587B)) }
+                        }
+                    }
+                } footer: { Text("Swipe a category to add a subcategory. Subcategory spending also counts toward its parent in reports.") }
+            }.navigationTitle("Categories").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("New category", systemImage: "tag") { newCategoryParent = NewCategory(parentID: nil) }
+                        Menu("New subcategory in…") {
+                            ForEach(ledger.topLevelCategories) { parent in Button { newCategoryParent = NewCategory(parentID: parent.id) } label: { Label(parent.name, systemImage: parent.icon) } }
+                        }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add category")
                 }
-            }.navigationTitle("Categories").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }; ToolbarItem(placement: .topBarTrailing) { Button { showNew = true } label: { Image(systemName: "plus") } } }
-                .sheet(isPresented: $showNew) { CategoryEditorView() }
+            }
+                .sheet(item: $newCategoryParent) { CategoryEditorView(parentID: $0.parentID) }
                 .sheet(item: $editing) { CategoryEditorView(existing: $0) }
                 .confirmationDialog("Delete \(categoryToDelete?.name ?? "category")?", isPresented: Binding(get: { categoryToDelete != nil }, set: { if !$0 { categoryToDelete = nil } }), titleVisibility: .visible) {
                     if let category = categoryToDelete {
-                        ForEach(ledger.data.categories.filter { $0.id != category.id }) { target in Button("Move transactions to \(target.name)") { ledger.deleteCategory(category, reassignTo: target.id); categoryToDelete = nil } }
+                        ForEach(deleteTargets(for: category)) { target in Button("Move scoops to \(ledger.categoryPath(target.id))") { ledger.deleteCategory(category, reassignTo: target.id); categoryToDelete = nil } }
                         Button("Cancel", role: .cancel) { categoryToDelete = nil }
                     }
-                } message: { Text("Existing scoops will be assigned to another category.") }
+                } message: { Text(deleteMessage) }
         }
+    }
+    /// Where a deleted category's scoops can go: anywhere outside it, with a subcategory's parent first.
+    private func deleteTargets(for category: ExpenseCategory) -> [ExpenseCategory] {
+        let removed = ledger.categoryFamily(category.id)
+        let targets = ledger.orderedCategories.filter { !removed.contains($0.id) }
+        guard let parent = ledger.category(category.parentID) else { return targets }
+        return [parent] + targets.filter { $0.id != parent.id }
+    }
+    private var deleteMessage: String {
+        guard let category = categoryToDelete else { return "" }
+        let count = ledger.subcategories(of: category.id).count
+        if count == 0 { return "Existing scoops will be assigned to another category." }
+        return "Its \(count == 1 ? "subcategory" : "\(count) subcategories") will also be deleted. Existing scoops in all of them will be assigned to another category."
     }
 }
 
@@ -200,18 +307,51 @@ struct CategoryEditorView: View {
     @EnvironmentObject private var ledger: LedgerStore
     @Environment(\.dismiss) private var dismiss
     var existing: ExpenseCategory? = nil
+    /// The parent a new category starts in.
+    var parentID: UUID? = nil
     @State private var name = ""
     @State private var icon = "tag.fill"
+    @State private var parent: UUID?
     @State private var error: String?
-    private let icons = ["house.fill", "basket.fill", "fork.knife", "car.fill", "bag.fill", "sparkles.tv.fill", "cross.case.fill", "bolt.fill", "repeat", "person.fill", "pawprint.fill", "book.fill", "gift.fill", "tag.fill", "ellipsis.circle.fill"]
+    @State private var loaded = false
+    private var hasSubcategories: Bool { existing.map { !ledger.subcategories(of: $0.id).isEmpty } ?? false }
+    private var title: String {
+        if existing != nil { return parent == nil ? "Edit category" : "Edit subcategory" }
+        return parent == nil ? "New category" : "New subcategory"
+    }
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField("Category name", text: $name) }
-                Section("Icon") { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) { ForEach(icons, id: \.self) { symbol in Button { icon = symbol } label: { Image(systemName: symbol).font(.title3).frame(width: 44, height: 44).foregroundStyle(icon == symbol ? .white : Color(hex: 0x14203D)).background(icon == symbol ? Color(hex: 0x14203D) : Color(hex: 0xF4EBD5), in: RoundedRectangle(cornerRadius: 12)) } } }.padding(.vertical, 8) }
+                Section { TextField(parent == nil ? "Category name" : "Subcategory name", text: $name) }
+                Section {
+                    Picker("Parent category", selection: $parent) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(ledger.topLevelCategories.filter { $0.id != existing?.id }) { Label($0.name, systemImage: $0.icon).tag(Optional($0.id)) }
+                    }.disabled(hasSubcategories)
+                } footer: {
+                    Text(hasSubcategories ? "This category has its own subcategories, so it can’t be moved under another category." : "A subcategory appears under its parent, and its spending also counts toward the parent in reports.")
+                }
+                Section("Icon") { IconGrid(icons: ExpenseCategory.icons, selection: $icon) }
                 if let error { Text(error).foregroundStyle(.red).font(.caption) }
-            }.navigationTitle(existing == nil ? "New category" : "Edit category").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } } }.onAppear { if let existing { name = existing.name; icon = existing.icon } }
+            }
+            .navigationTitle(title)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } } }
+            .onAppear(perform: load)
         }
     }
-    private func save() { let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines); guard !trimmed.isEmpty else { error = "Enter a category name."; return }; if var existing { existing.name = trimmed; existing.icon = icon; ledger.updateCategory(existing) } else { ledger.addCategory(name: trimmed, icon: icon) }; dismiss() }
+    private func load() {
+        // Only once, so returning from elsewhere never resets choices.
+        guard !loaded else { return }
+        loaded = true
+        if let existing { name = existing.name; icon = existing.icon; parent = existing.parentID }
+        else if let parentID, let parentCategory = ledger.category(parentID) { parent = parentID; icon = parentCategory.icon }
+    }
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { error = "Enter a name."; return }
+        guard ledger.canBeParent(parent, of: existing?.id) else { error = "Choose a different parent category."; return }
+        if var existing { existing.name = trimmed; existing.icon = icon; existing.parentID = parent; ledger.updateCategory(existing) }
+        else { ledger.addCategory(name: trimmed, icon: icon, parentID: parent) }
+        dismiss()
+    }
 }
