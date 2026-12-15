@@ -10,23 +10,24 @@ struct RootView: View {
     @State private var showExpense = false
     @State private var showIncome = false
     @State private var showPeriod = false
+    @State private var tab = AppTab.overview
 
     var body: some View {
         ZStack {
             if ledger.loadState == .loaded {
-                TabView {
+                TabView(selection: $tab) {
                     NavigationStack {
-                        OverviewView(showExpense: $showExpense, showIncome: $showIncome, showPeriod: $showPeriod)
+                        OverviewView(showExpense: $showExpense, showIncome: $showIncome, showPeriod: $showPeriod, openBuckets: { tab = .buckets })
                     }
-                    .tabItem { Label("Overview", systemImage: "square.grid.2x2.fill") }
+                    .tabItem { Label("Overview", systemImage: "square.grid.2x2.fill") }.tag(AppTab.overview)
                     NavigationStack { TransactionsView() }
-                        .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
+                        .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }.tag(AppTab.activity)
                     NavigationStack { SpendingView() }
-                        .tabItem { Label("Scoops", systemImage: "chart.pie.fill") }
-                    NavigationStack { PeriodsView() }
-                        .tabItem { Label("Periods", systemImage: "calendar") }
+                        .tabItem { Label("Scoops", systemImage: "chart.pie.fill") }.tag(AppTab.scoops)
+                    NavigationStack { BucketsView() }
+                        .tabItem { Label("Buckets", systemImage: "tray.full.fill") }.tag(AppTab.buckets)
                     NavigationStack { SettingsView() }
-                        .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                        .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(AppTab.settings)
                 }
             } else {
                 LedgerRecoveryView()
@@ -57,6 +58,8 @@ struct RootView: View {
         .sheet(isPresented: $showPeriod) { NewPeriodView() }
     }
 }
+
+enum AppTab: Hashable { case overview, activity, scoops, buckets, settings }
 
 /// Shown instead of the app when a saved ledger exists but can't be loaded.
 struct LedgerRecoveryView: View {
@@ -107,6 +110,7 @@ struct OverviewView: View {
     @Binding var showExpense: Bool
     @Binding var showIncome: Bool
     @Binding var showPeriod: Bool
+    let openBuckets: () -> Void
     private var recent: [CashTransaction] { Array(ledger.data.transactions.sorted { $0.date > $1.date }.prefix(5)) }
 
     var body: some View {
@@ -132,7 +136,7 @@ struct OverviewView: View {
                     }
                     MetricCard(title: "Net remaining", amount: ledger.currentNetCents, currency: ledger.data.currencyCode, icon: "equal.circle.fill", tint: .primary)
                 }
-                BucketsCard()
+                BucketsCard(open: openBuckets)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Quick actions").font(.title3.bold())
                     HStack(spacing: 10) {
@@ -183,10 +187,12 @@ struct TransactionsView: View {
     @State private var showingExpense = false
     @State private var showingIncome = false
     private var filtered: [CashTransaction] {
-        ledger.data.transactions.filter { transaction in
-            (categoryID == nil || transaction.categoryID == categoryID) &&
+        // A top-level category includes its subcategories.
+        let categories = categoryID.map(ledger.categoryFamily)
+        return ledger.data.transactions.filter { transaction in
+            (categories?.contains(transaction.categoryID) ?? true) &&
             (!filterByDate || (transaction.date >= Calendar.current.startOfDay(for: startDate) && transaction.date < Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: endDate))!)) &&
-            (search.isEmpty || transaction.title.localizedCaseInsensitiveContains(search) || transaction.source.localizedCaseInsensitiveContains(search) || ledger.categoryName(transaction.categoryID).localizedCaseInsensitiveContains(search))
+            (search.isEmpty || transaction.title.localizedCaseInsensitiveContains(search) || transaction.source.localizedCaseInsensitiveContains(search) || (transaction.kind == .expense && ledger.categoryPath(transaction.categoryID).localizedCaseInsensitiveContains(search)))
         }.sorted { $0.date > $1.date }
     }
     var body: some View {
@@ -194,7 +200,7 @@ struct TransactionsView: View {
             Section("Filters") {
                 Picker("Category", selection: $categoryID) {
                     Text("All categories").tag(UUID?.none)
-                    ForEach(ledger.data.categories) { category in Text(category.name).tag(Optional(category.id)) }
+                    ForEach(ledger.orderedCategories) { category in Text(ledger.categoryPath(category.id)).tag(Optional(category.id)) }
                 }
                 Toggle("Filter by date", isOn: $filterByDate)
                 if filterByDate {
@@ -238,7 +244,7 @@ struct TransactionRow: View {
             return transaction.isSettlement == true ? "Bucket finished" : transaction.amountCents < 0 ? "Moved to \(bucket)" : "Returned from \(bucket)"
         }
         guard isExpense else { return transaction.kind.title }
-        let category = ledger.categoryName(transaction.categoryID)
+        let category = ledger.categoryPath(transaction.categoryID)
         if showsBucket, let bucket = ledger.bucket(transaction.bucketID) { return "\(category) · \(bucket.name)" }
         return category
     }
@@ -271,9 +277,7 @@ struct SpendingView: View {
     @State private var useAllHistory = false
     @State private var scope = SpendingScope.everyday
     private var expenses: [CashTransaction] { ledger.expenses(scope: scope, allHistory: useAllHistory) }
-    private var rows: [CategorySpend] {
-        ledger.data.categories.compactMap { category in let amount = expenses.filter { $0.categoryID == category.id }.reduce(Int64(0)) { $0 + $1.amountCents }; return amount > 0 ? CategorySpend(category: category, amountCents: amount) : nil }.sorted { $0.amountCents > $1.amountCents }
-    }
+    private var rows: [CategorySpend] { ledger.spendByCategory(expenses) }
     private var total: Int64 { rows.reduce(0) { $0 + $1.amountCents } }
     private var heading: String {
         let range = useAllHistory ? "all history" : "this period"
@@ -301,7 +305,15 @@ struct SpendingView: View {
                     VStack(spacing: 0) {
                         ForEach(rows) { row in
                             NavigationLink { CategoryTransactionsView(category: row.category, scope: scope, useAllHistory: useAllHistory) } label: {
-                                HStack(spacing: 12) { Image(systemName: row.category.icon).foregroundStyle(Color(hex: 0x14203D)).frame(width: 34); Text(row.category.name).font(.subheadline.weight(.medium)); Spacer(); VStack(alignment: .trailing, spacing: 3) { Text(Money.string(row.amountCents, currency: ledger.data.currencyCode)).font(.subheadline.weight(.semibold)); Text(total > 0 ? "\(Int((Double(row.amountCents) / Double(total) * 100).rounded()))%" : "0%").font(.caption).foregroundStyle(.secondary) } }
+                                HStack(spacing: 12) {
+                                    Image(systemName: row.category.icon).foregroundStyle(Color(hex: 0x14203D)).frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(row.category.name).font(.subheadline.weight(.medium))
+                                        if !row.subcategories.isEmpty { Text(subcategorySummary(row)).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 3) { Text(Money.string(row.amountCents, currency: ledger.data.currencyCode)).font(.subheadline.weight(.semibold)); Text(total > 0 ? "\(Int((Double(row.amountCents) / Double(total) * 100).rounded()))%" : "0%").font(.caption).foregroundStyle(.secondary) }
+                                }
                                     .padding(14).contentShape(Rectangle())
                             }.buttonStyle(.plain)
                             if row.id != rows.last?.id { Divider().padding(.leading, 58) }
@@ -313,6 +325,11 @@ struct SpendingView: View {
             // The filter is hidden without buckets, so it can't be left on a bucket view.
             .onChange(of: ledger.data.buckets.isEmpty) { _, isEmpty in if isEmpty { scope = .everyday } }
     }
+    /// The subcategories in a row, largest first, such as "Produce, Snacks, and 2 more".
+    private func subcategorySummary(_ row: CategorySpend) -> String {
+        let names = row.subcategories.map { $0.category.id == row.category.id ? "General" : $0.category.name }
+        return names.count <= 3 ? names.formatted(.list(type: .and)) : "\(names.prefix(2).joined(separator: ", ")), and \(names.count - 2) more"
+    }
 }
 
 struct CategoryTransactionsView: View {
@@ -320,8 +337,53 @@ struct CategoryTransactionsView: View {
     let category: ExpenseCategory
     let scope: SpendingScope
     let useAllHistory: Bool
-    private var transactions: [CashTransaction] { ledger.expenses(scope: scope, allHistory: useAllHistory).filter { $0.categoryID == category.id }.sorted { $0.date > $1.date } }
-    var body: some View { List(transactions) { TransactionRow(transaction: $0) }.navigationTitle(category.name) }
+    /// The category's scoops, including those in its subcategories.
+    private var expenses: [CashTransaction] {
+        let family = ledger.categoryFamily(category.id)
+        return ledger.expenses(scope: scope, allHistory: useAllHistory).filter { family.contains($0.categoryID) }
+    }
+    var body: some View {
+        let breakdown = ledger.spendByCategory(expenses).first { $0.id == category.id }?.subcategories ?? []
+        List {
+            if !breakdown.isEmpty {
+                Section("Subcategories") {
+                    ForEach(breakdown) { row in
+                        let isGeneral = row.category.id == category.id
+                        NavigationLink {
+                            if isGeneral { CategoryTransactionsList(transactions: expenses.filter { $0.categoryID == category.id }).navigationTitle("\(category.name), general") }
+                            else { CategoryTransactionsView(category: row.category, scope: scope, useAllHistory: useAllHistory) }
+                        } label: {
+                            LabeledContent { Text(Money.string(row.amountCents, currency: ledger.data.currencyCode)).monospacedDigit() } label: {
+                                Label(isGeneral ? "General" : row.category.name, systemImage: isGeneral ? "tray" : row.category.icon)
+                            }
+                        }
+                    }
+                }
+            }
+            Section { ForEach(expenses.sorted { $0.date > $1.date }) { TransactionRow(transaction: $0) } } header: { if !breakdown.isEmpty { Text("Scoops") } }
+        }.navigationTitle(category.isSubcategory ? ledger.categoryPath(category.id) : category.name)
+    }
+}
+
+private struct CategoryTransactionsList: View {
+    let transactions: [CashTransaction]
+    var body: some View { List(transactions.sorted { $0.date > $1.date }) { TransactionRow(transaction: $0) } }
+}
+
+/// Category totals in a list, with each subcategory indented beneath its parent.
+struct CategoryBreakdownRows: View {
+    @EnvironmentObject private var ledger: LedgerStore
+    let rows: [CategorySpend]
+    var body: some View {
+        ForEach(rows) { row in
+            LabeledContent { amount(row) } label: { Label(row.category.name, systemImage: row.category.icon) }
+            ForEach(row.subcategories) { sub in
+                LabeledContent { amount(sub) } label: { Text(sub.category.id == row.category.id ? "General" : sub.category.name).padding(.leading, 38) }
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+    private func amount(_ row: CategorySpend) -> some View { Text(Money.string(row.amountCents, currency: ledger.data.currencyCode)).monospacedDigit() }
 }
 
 struct PeriodsView: View {
@@ -368,12 +430,7 @@ struct PeriodDetailView: View {
                 if covered > 0 { LabeledContent("Covered for buckets", value: Money.string(covered, currency: ledger.data.currencyCode)) }
                 LabeledContent("Ending available cash", value: Money.string(ledger.periodEndingCash(period), currency: ledger.data.currencyCode))
             }
-            Section("Scoops by category") {
-                ForEach(ledger.data.categories) { category in
-                    let amount = expenses.filter { $0.categoryID == category.id }.reduce(Int64(0)) { $0 + $1.amountCents }
-                    if amount > 0 { LabeledContent(category.name, value: Money.string(amount, currency: ledger.data.currencyCode)) }
-                }
-            }
+            Section("Scoops by category") { CategoryBreakdownRows(rows: ledger.spendByCategory(expenses)) }
             Section("Transactions") { ForEach(transactions) { TransactionRow(transaction: $0) } }
         }.navigationTitle("Period details")
     }
@@ -401,6 +458,13 @@ struct SettingsView: View {
                 Button { showBalanceAdjustment = true } label: { Label("Record balance adjustment", systemImage: "arrow.left.arrow.right") }
                 Button { showCategories = true } label: { Label("Scoop categories", systemImage: "tag") }
             }
+            Section {
+                NavigationLink { PeriodsView() } label: {
+                    LabeledContent {
+                        if let period = ledger.activePeriod { Text("Since \(period.startDate.formatted(date: .abbreviated, time: .omitted))") }
+                    } label: { Label("Pay periods", systemImage: "calendar") }
+                }
+            } header: { Text("Pay periods") } footer: { Text("See the history of every pay period, or start a new one when you get paid.") }
             Section("Scoops Plus") {
                 if purchases.isUnlocked { Label("Scoops Plus unlocked", systemImage: "checkmark.seal.fill") }
                 else {

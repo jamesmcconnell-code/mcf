@@ -4,10 +4,12 @@ import Charts
 private let navy = Color(hex: 0x14203D)
 private let gold = Color(hex: 0xD49B4A)
 
+/// A summary of open buckets. Buckets have their own tab, so tapping the card opens it.
 struct BucketsCard: View {
     @EnvironmentObject private var ledger: LedgerStore
+    let open: () -> Void
     var body: some View {
-        NavigationLink { BucketsView() } label: {
+        Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "tray.full.fill").foregroundStyle(gold).frame(width: 40, height: 40).background(gold.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
@@ -112,10 +114,7 @@ struct BucketDetailView: View {
     private func content(_ bucket: Bucket) -> some View {
         let summary = ledger.summary(of: bucket)
         let isSaving = ledger.isSaving(bucket)
-        let spending = ledger.data.categories.compactMap { category -> CategorySpend? in
-            let amount = bucket.scoops.filter { $0.categoryID == category.id }.reduce(Int64(0)) { $0 + $1.amountCents }
-            return amount > 0 ? CategorySpend(category: category, amountCents: amount) : nil
-        }.sorted { $0.amountCents > $1.amountCents }
+        let spending = ledger.spendByCategory(bucket.scoops)
         let transfers = ledger.bucketTransfers(bucketID)
         let fundingRows = (transfers.filter { $0.isSettlement != true } + bucket.deposits).sorted { $0.date > $1.date }
         return List {
@@ -163,7 +162,7 @@ struct BucketDetailView: View {
             if !spending.isEmpty {
                 Section("Scoops by category") {
                     Chart { ForEach(spending) { row in SectorMark(angle: .value(row.category.name, row.amountCents), innerRadius: .ratio(0.62), angularInset: 2).foregroundStyle(by: .value("Category", row.category.name)) } }.frame(height: 200).padding(.vertical, 8)
-                    ForEach(spending) { row in LabeledContent { Text(money(row.amountCents)) } label: { Label(row.category.name, systemImage: row.category.icon) } }
+                    CategoryBreakdownRows(rows: spending)
                 }
             }
             Section("Scoops") {
@@ -270,7 +269,7 @@ struct BucketEditorView: View {
                     Toggle("Save toward a goal", isOn: $hasGoal)
                     if hasGoal { HStack { Text("Goal"); Spacer(); TextField("0.00", text: $goal).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.title3.weight(.semibold)).accessibilityIdentifier("bucketGoal") } }
                 } footer: { Text(hasGoal ? "Add money over time. The bucket is ready to spend once it reaches the goal, and you can start sooner." : "Leave this off if the money is ready to spend.") }
-                Section("Icon") { LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) { ForEach(Bucket.icons, id: \.self) { symbol in Button { icon = symbol } label: { Image(systemName: symbol).font(.title3).frame(width: 44, height: 44).foregroundStyle(icon == symbol ? .white : navy).background(icon == symbol ? navy : Color(hex: 0xF4EBD5), in: RoundedRectangle(cornerRadius: 12)) }.buttonStyle(.plain) } }.padding(.vertical, 8) }
+                Section("Icon") { IconGrid(icons: Bucket.icons, selection: $icon) }
                 if existing == nil {
                     Section {
                         HStack { Text("Amount"); Spacer(); TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).font(.title3.weight(.semibold)).accessibilityIdentifier("bucketAmount") }

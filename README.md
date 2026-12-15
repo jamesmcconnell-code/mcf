@@ -12,6 +12,16 @@ A bucket can have a savings goal. It is saving until its funding reaches the goa
 
 One bucket is free. Creating more needs Scoops Plus, the one-time in-app purchase `com.mcf.scoops.plus`; viewing, editing, exporting, importing, and deleting buckets is never locked. `Unlimited.storekit` provides the product when running from Xcode.
 
+Buckets have their own tab. The Buckets card on Overview opens it.
+
+## Categories
+
+Categories can have subcategories, one level deep: a subcategory can't have its own, and a category with subcategories can't be moved under another. A subcategory stores its parent in `parentID`, and ledgers saved before version 1.3 load with none. Reports roll subcategory spending into the parent, with a breakdown beneath it. Filtering Activity by a parent includes its subcategories. Deleting a parent also deletes its subcategories and moves all of their scoops to the category the user picks.
+
+## Pay periods
+
+Pay period history is in Settings → Pay periods. A new period can also be started from Overview.
+
 Run the unit tests with Product → Test in Xcode.
 
 ## Included
@@ -20,8 +30,8 @@ Run the unit tests with Product → Test in Xcode.
 - Running available cash with carry-forward pay periods
 - Paycheck and additional income entry
 - Scoop (expense) entry, editing, deletion, search, and category filtering
-- Custom categories and reassignment when deleting a category
-- Active and historical period reporting
+- Custom categories and subcategories, with reassignment when deleting a category
+- Active and historical period reporting, in Settings
 - Buckets for separately budgeted money and savings goals, with optional unlimited buckets (Scoops Plus)
 - Category spending charts, with or without buckets, and local JSON export and import
 - Optional Face ID, Touch ID, or device passcode app lock
